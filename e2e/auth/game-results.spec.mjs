@@ -191,13 +191,13 @@ for (const opponent of ["self", "friend"]) test.describe(`real ${opponent} retai
 
 test('a retained legacy commander destruction explains the actual cause without rewriting its stored reason',async({page},info)=>{
  await page.setViewportSize({width:390,height:844});
- let headers;
- page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/shell/games')headers=request.headers();});
  await page.goto('/');await openPlaySignIn(page);
  const account=page.getByTestId('account-dialog');await account.getByRole('button',{name:'Create account',exact:true}).click();
  await account.getByLabel('Username',{exact:true}).fill(`Legacy_${Date.now().toString(36)}`);await account.getByLabel('Password',{exact:true}).fill('A retained result password 482');
  await account.getByRole('button',{name:'Create account & continue',exact:true}).click();
+ const created=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/shell/games');
  await page.getByRole('button',{name:'Play both sides',exact:true}).click();
+ const creation=await created;expect(creation.status()).toBe(200);const headers=creation.request().headers();
  await expect(page.getByTestId('game-shell')).toBeVisible();const gameId=await page.getByTestId('game-shell').getAttribute('data-game-id');
  const terminal=structuredClone(scenario.resultingState);terminal.pieces=terminal.pieces.filter(piece=>piece.id!=='C2');terminal.outcome={status:'p1_win',reason:'p2_commander_unsupplied'};
  const imported=await page.evaluate(async({gameId,scenario,terminal,headers})=>{

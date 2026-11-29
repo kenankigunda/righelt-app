@@ -42,7 +42,10 @@ export async function undoWithHeldReceipt(page,{gameId,targetMove,guest=true,bef
    const response=await route.request().response();
    if(!response){
     const failure=route.request().failure()?.errorText;
-    expect(failure).toBe('net::ERR_ABORTED');
+    const engine=page.context().browser()?.browserType().name();
+    const expectedCancellation={chromium:'net::ERR_ABORTED',firefox:'NS_BINDING_ABORTED',webkit:'cancelled'}[engine];
+    expect(expectedCancellation,`Unsupported native cancellation contract for ${engine}`).toBeTruthy();
+    expect(failure).toBe(expectedCancellation);
     attempts.push({clientCommandId:body.clientCommandId,status:null,failure});
     return;
    }

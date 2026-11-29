@@ -7,11 +7,14 @@ export async function enterUsername(page, username) {
 
 export async function revealAccountEntry(page) {
   // A viewport change can replace the desktop header with the mobile menu.
-  // Wait until the rendered controls agree with the shell's published layout
-  // mode so callers never retain the element that is about to be detached.
-  await expect.poll(() => page.evaluate(() => {
+  // Observe the same published layout across two paint frames before choosing
+  // a control, so callers never retain the element a pending resize will detach.
+  await expect.poll(() => page.evaluate(async () => {
     const app = document.querySelector('#app');
-    const narrow = app?.getAttribute('data-shell-layout-mode') === 'narrow';
+    const mode = app?.getAttribute('data-shell-layout-mode');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (!mode || app?.getAttribute('data-shell-layout-mode') !== mode) return false;
+    const narrow = mode === 'narrow';
     const desktop = document.querySelector('[data-action="account-open"]:not([data-header-menu-close])');
     const toggle = document.querySelector('[data-action="toggle-header-menu"]');
     return narrow ? !desktop && Boolean(toggle) : Boolean(desktop);
