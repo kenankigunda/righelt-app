@@ -1,9 +1,9 @@
 {
   "/shell/app.js": {
     "file": "apps/web/shell/app.js",
-    "rawSourceSha256": "62841fe11844a8960dda7827e779bdc96c8e9650bfab4dbc9f4749c52d635454",
-    "sourceSha256": "04be3416d62eff4f2c57aecaf1df41adc7161d192731b6b2bf44a993b17721bd",
-    "outputSha256": "a61a3cb64c22a44269b4d2c241d57322e7749f036ed160d234f411ee2901e8aa",
+    "rawSourceSha256": "c3930daa2acb4d6b2cd3c213ba0becaed9f42d88d4352917d94bcbf3a2b8c5c1",
+    "sourceSha256": "6243513186b875d14d0cf18640f2729dabac24de4c6b94ea0f18d24c988fc950",
+    "outputSha256": "d5d1ac8e92dc059c1896b9f6368bbeee30b61975a98e81a37bb7407599fb55de",
     "prefix": "",
     "operations": [
       {
