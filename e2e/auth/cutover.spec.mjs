@@ -43,29 +43,24 @@ async function canary(page, baseURL) {
   expect(browserSession.account.username).toBe("cutover_canary");
 }
 async function request(page, path, body) {
-  return page.evaluate(async ({ path, body }) => {
+  return page.evaluate(async ({ path, body, protocolVersion }) => {
     const session = await (await fetch("/api/auth/session")).json();
     const response = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: {
-      "Content-Type": "application/json", "X-Righelt-Auth": "1", "X-Righelt-Auth-Version": "2",
+      "Content-Type": "application/json", "X-Righelt-Auth": "1", "X-Righelt-Auth-Version": String(protocolVersion),
       ...(session.contextId ? { "X-Righelt-Session": session.contextId } : {}),
     }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() };
-  }, { path, body });
+  }, { path, body, protocolVersion: AUTH_PROTOCOL_VERSION });
 }
 
-test("an old guest invite stays view-only and offers a fresh account game", async ({ page }) => {
-  await page.goto("/#/invite/cutover-legacy-invite");
-  await expect(page.getByTestId("game-board")).toBeVisible();
-  await expect(page.getByText("This older guest game is view-only.", { exact: false })).toBeVisible();
-  const url = page.url();
-  await page.getByRole("button", { name: "Start new game", exact: true }).click();
-  await expect(dialog(page)).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
-  expect(page.url()).toBe(url);
+test("guest and account games stay view-only in the opposite session mode", async ({ page }) => {
   const username = `Legacy_${Date.now().toString(36)}`;
-  await register(page, username);
-  await page.goto(url);
+  await register(page, username, true);
+  const accountGameUrl = page.url();
+  const guestUrl = "/#/invite/cutover-legacy-invite";
+  await page.goto(guestUrl);
   await expect(page.getByTestId("game-board")).toBeVisible();
+  await expect(page.getByText("This guest game is view-only while you are signed in.", { exact: false })).toBeVisible();
   const legacy = await request(page, "/api/shell/games/cutover-legacy-fixture");
   expect(legacy.status).toBe(200);
   expect(legacy.body.game.ownershipMode).toBe("legacy_guest");
@@ -73,10 +68,12 @@ test("an old guest invite stays view-only and offers a fresh account game", asyn
   expect(legacy.body.game.myRoles).toEqual([]);
   const denied = await request(page, "/api/shell/games/cutover-legacy-fixture/join", { mode: "player" });
   expect(denied.body.error).toBe("legacy_read_only");
-  await page.getByRole("button", { name: "Start new game", exact: true }).click();
-  await continueFriendIntroduction(page,{expectedRole:username});
-  await expect(page.getByTestId("game-role")).toContainText(username);
-  expect(page.url()).not.toBe(url);
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(dialog(page)).not.toBeVisible();
+  await page.goto(accountGameUrl);
+  await expect(page.getByTestId("game-board")).toBeVisible();
+  await expect(page.getByText("Sign in to play this account game.", { exact: false })).toBeVisible();
 });
 
 test("cutover maintenance preserves public boards and confines smoke writes to the canary", async ({ page, browser, baseURL }) => {
@@ -90,7 +87,7 @@ test("cutover maintenance preserves public boards and confines smoke writes to t
   try {
     const smoke = await isolated.newPage();
     await canary(smoke, baseURL);
-    await control("activate-cutover");
+    await control("maintenance-on");
     await page.reload();
     await expect(page.getByTestId("game-board")).toBeVisible();
     await expect(page.getByTestId("game-shell").getByText("Play is temporarily paused. You can still browse and watch games.", { exact: true })).toBeVisible();

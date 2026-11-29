@@ -112,7 +112,7 @@ export async function prepareAccountState(persistRoot) {
   return { secret, persist, temporary, cleanup: () => rm(temporary, { recursive: true, force: true }) };
 }
 export function legacySeedSql({ fixture, columns, cutover = null }) {
-  if (cutover?.activated_at != null || cutover?.maintenance === 1) return '';
+  if (cutover?.phase === 'coexistence' || cutover?.activated_at != null || cutover?.maintenance === 1) return '';
   const values = { game_id: fixture.id, created_at: fixture.createdAt, updated_at: fixture.updatedAt, latest_activity_at: fixture.updatedAt, state_json: JSON.stringify(fixture), event_seq: 0 };
   const keys = Object.keys(values).filter(key => columns.includes(key));
   for (const key of ['game_id', 'created_at', 'updated_at', 'state_json']) if (!keys.includes(key)) throw new Error(`Unsupported legacy schema: ${key}`);
@@ -121,11 +121,14 @@ export function legacySeedSql({ fixture, columns, cutover = null }) {
 export function selectAccountControl({ method, url, origin, hasCutover, simplifiedAccounts = false }) {
   if (method !== 'POST' || origin !== undefined) return { status: 404 };
   if (url === '/reset-limits') return { status: 200, sql: 'DELETE FROM account_rate_limits' };
-  if (!['/activate-cutover', '/maintenance-off'].includes(url)) return { status: 404 };
+  if (!['/provision-accounts', '/prepare-canary', '/launch-coexistence', '/maintenance-on', '/maintenance-off'].includes(url)) return { status: 404 };
   if (!hasCutover) return { status: 409, message: 'Cutover schema unavailable' };
   const acknowledgment = simplifiedAccounts ? '' : ' AND recovery_acknowledged=1';
-  if (url === '/activate-cutover') return { status: 200, sql: `UPDATE account_cutover SET activated_at=COALESCE(activated_at,CAST(unixepoch('subsec')*1000 AS INTEGER)),maintenance=1,canary_account_id=COALESCE(canary_account_id,(SELECT account_id FROM accounts WHERE username_canonical='validation_canary'${acknowledgment})) WHERE singleton=1 AND EXISTS(SELECT 1 FROM accounts WHERE username_canonical='validation_canary'${acknowledgment} AND (account_cutover.canary_account_id IS NULL OR account_cutover.canary_account_id=accounts.account_id))` };
-  return { status: 200, sql: `UPDATE account_cutover SET maintenance=0 WHERE singleton=1 AND activated_at IS NOT NULL AND canary_account_id=(SELECT account_id FROM accounts WHERE username_canonical='validation_canary'${acknowledgment})` };
+  if (url === '/provision-accounts') return { status: 200, sql: "UPDATE account_cutover SET maintenance=1,account_play_enabled=0,account_services_available=1 WHERE singleton=1 AND phase='guest_only' AND canary_account_id IS NULL" };
+  if (url === '/prepare-canary') return { status: 200, sql: `UPDATE account_cutover SET maintenance=1,account_play_enabled=1,account_services_available=1,canary_account_id=(SELECT account_id FROM accounts WHERE username_canonical='validation_canary'${acknowledgment}) WHERE singleton=1 AND phase='guest_only' AND EXISTS(SELECT 1 FROM accounts WHERE username_canonical='validation_canary'${acknowledgment})` };
+  if (url === '/launch-coexistence') return { status: 200, sql: `UPDATE account_cutover SET phase='coexistence',account_launched_at=COALESCE(account_launched_at,CAST(unixepoch('subsec')*1000 AS INTEGER)),maintenance=1 WHERE singleton=1 AND phase IN ('guest_only','coexistence') AND canary_account_id=(SELECT account_id FROM accounts WHERE username_canonical='validation_canary'${acknowledgment}) AND account_play_enabled=1 AND account_services_available=1` };
+  if (url === '/maintenance-on') return { status: 200, sql: 'UPDATE account_cutover SET maintenance=1 WHERE singleton=1' };
+  return { status: 200, sql: `UPDATE account_cutover SET maintenance=0 WHERE singleton=1 AND phase='coexistence' AND canary_account_id=(SELECT account_id FROM accounts WHERE username_canonical='validation_canary'${acknowledgment}) AND account_play_enabled=1 AND account_services_available=1` };
 }
 export async function assertPortsFree(ports = Object.values(PORTS)) {
   const held = [];
@@ -246,7 +249,7 @@ export async function startAccountStack({ root = resolveCandidateRoot(), persist
     };
     const columns = (await query('PRAGMA table_info(live_games)')).map(row => row.name);
     const hasCutover = (await query("SELECT name FROM sqlite_master WHERE type='table' AND name='account_cutover'")).length > 0;
-    const cutover = hasCutover ? (await query('SELECT activated_at,maintenance FROM account_cutover WHERE singleton=1'))[0] : null;
+    const cutover = hasCutover ? (await query('SELECT activated_at,maintenance,phase FROM account_cutover WHERE singleton=1'))[0] : null;
     const { tsImport } = await import('tsx/esm/api');
     const { createInitialGame } = await tsImport(path.join(root, 'packages/api-handler/src/shell-live-core.ts'), import.meta.url);
     const fixture = createInitialGame({ gameId: 'cutover-legacy-fixture', identityId: 'cutover-legacy-owner', selfPlayMode: true });
@@ -264,9 +267,13 @@ export async function startAccountStack({ root = resolveCandidateRoot(), persist
       busy = true;
       try {
         await query(operation.sql);
-        if (request.url !== '/reset-limits') {
-          const row = (await query("SELECT activated_at,maintenance,(SELECT username_canonical FROM accounts WHERE account_id=canary_account_id) AS canary FROM account_cutover WHERE singleton=1"))[0];
-          if (!row || row.activated_at == null || row.canary !== 'validation_canary' || row.maintenance !== (request.url === '/activate-cutover' ? 1 : 0)) { response.writeHead(409).end('Acknowledged validation canary required'); return; }
+        if (request.url === '/provision-accounts') {
+          const row=(await query("SELECT phase,account_play_enabled,account_services_available,maintenance,canary_account_id FROM account_cutover WHERE singleton=1"))[0];
+          if(!row||row.phase!=='guest_only'||row.account_play_enabled!==0||row.account_services_available!==1||row.maintenance!==1||row.canary_account_id!==null){response.writeHead(409).end('Private account provisioning required');return;}
+        } else if (request.url !== '/reset-limits') {
+          const row = (await query("SELECT phase,account_play_enabled,account_services_available,maintenance,(SELECT username_canonical FROM accounts WHERE account_id=canary_account_id) AS canary FROM account_cutover WHERE singleton=1"))[0];
+          const expectedMaintenance=request.url==='/maintenance-off'?0:1;
+          if (!row || row.canary !== 'validation_canary' || row.account_play_enabled!==1 || row.account_services_available!==1 || row.maintenance!==expectedMaintenance || (['/launch-coexistence','/maintenance-on','/maintenance-off'].includes(request.url)&&row.phase!=='coexistence')) { response.writeHead(409).end('Acknowledged validation canary required'); return; }
         }
         response.writeHead(200).end('done');
       }

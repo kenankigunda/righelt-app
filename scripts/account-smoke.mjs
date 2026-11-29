@@ -6,6 +6,7 @@ import {
   SESSION_COOKIE,
 } from "../packages/shared-types/src/auth-policy.js";
 import { STORAGE_GENERATION_HEADER } from "../packages/shared-types/src/storage-policy.js";
+import { commandFingerprint } from "../apps/web/generated/packages/shared-types/src/sync-protocol.js";
 import { fileURLToPath } from "node:url";
 export function requireLegacyGameId(legacyGameId) {
   if (typeof legacyGameId !== "string" || !legacyGameId.trim())
@@ -82,6 +83,16 @@ export async function accountSmoke({
       throw Error(`${label} failed (${result.status})`);
     return result.data;
   };
+  const guestCall = async (route, body) => {
+    const response=await fetcher(new URL(route,base),{
+      method:body===undefined?"GET":"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+      headers:{Origin:base.origin,...(generation?{[STORAGE_GENERATION_HEADER]:generation}:{}),"Content-Type":"application/json"},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),
+    });
+    const data=await response.json();
+    if(response.headers.get("cache-control")!=="no-store")throw Error("Smoke response unexpectedly cacheable");
+    return {status:response.status,data};
+  };
   try {
     const a = browser(),
       b = browser();
@@ -91,8 +102,8 @@ export async function accountSmoke({
       "Bootstrap",
     );
     generation=bootstrap.storageGeneration??"";
-    if (!bootstrap.accountsRequired || !bootstrap.accountsAvailable)
-      throw Error("Accounts are not available and required");
+    if (bootstrap.phase !== "coexistence" || !bootstrap.guestPlayEnabled || !bootstrap.accountPlayEnabled || !bootstrap.accountServicesAvailable || bootstrap.accountsRequired)
+      throw Error("Guest/account coexistence is not available");
     for (const client of browsers) {
       const login = requireOk(
         await client.call("/api/auth/login", { username, password }),
@@ -139,6 +150,17 @@ export async function accountSmoke({
     );
     if (write.status !== 409 || write.data.error !== "legacy_read_only")
       throw Error("Legacy write not explicitly rejected");
+    const guestIdentity=`coexistence-guest-${crypto.randomUUID()}`,guestId=`game-${crypto.randomUUID().replaceAll("-","")}`;
+    const guestGame=requireOk(await guestCall("/api/shell/games",{gameId:guestId,identityId:guestIdentity,selfPlayMode:true,protocolVersion:2}),"Guest creation").game;
+    if(guestGame.ownershipMode!=="legacy_guest")throw Error("Signed-out creation did not remain guest-owned");
+    const action=guestGame.legalActions?.find(value=>value?.from&&value?.to);
+    if(!action)throw Error("Guest smoke has no legal action");
+    const command={protocolVersion:2,gameId:guestId,identityId:guestIdentity,clientCommandId:`v2:${crypto.randomUUID()}`,kind:"action",payload:{action},expectedState:guestGame.board.state,expectedGameplayRevision:guestGame.gameplayRevision};
+    command.fingerprint=await commandFingerprint(command);
+    const guestMove=requireOk(await guestCall(`/api/shell/games/${encodeURIComponent(guestId)}/apply`,command),"Guest play");
+    if(!guestMove.accepted||guestMove.game?.moves?.length!==1)throw Error("Signed-out guest move was not retained");
+    const guestReload=requireOk(await guestCall(`/api/shell/games/${encodeURIComponent(guestId)}?identityId=${encodeURIComponent(guestIdentity)}`),"Guest reload").game;
+    if(guestReload.moves?.length!==1||guestReload.ownershipMode!=="legacy_guest")throw Error("Guest coexistence reload lost the move");
     const spoof = await b.call("/api/shell/games", {
       identityId: "forged",
       selfPlayMode: true,
@@ -169,7 +191,8 @@ export async function accountSmoke({
         "cross-browser seat",
         "spoof rejection",
         "session context",
-        "legacy read-only",
+        "wrong-mode guest view-only",
+        "signed-out guest create/play/reload",
         "revocation",
         "logout",
       ],

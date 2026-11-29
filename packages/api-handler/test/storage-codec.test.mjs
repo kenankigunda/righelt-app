@@ -22,6 +22,7 @@ test("expanded history can exceed the database row limit while its compressed pa
 
 test("larger writes require explicit activation while upgraded readers preserve saved games",async()=>{
   const game=createInitialGame({gameId:"long-history",identityId:"actor",selfPlayMode:true});
+  game.ownershipMode="legacy_guest";
   for(let i=0;i<150;i++){
     assert.equal(applyServerAction(game,{type:"pass"}).ok,true);
     game.moves.at(-1).notation="Retained decision ".repeat(800);
@@ -104,6 +105,7 @@ for(const title of ["Retreat after push","Follow after push + retreat","Rush con
 test("metadata commits preserve history bytes, survive restart and return to full writes on rollback",async()=>{
   const DB=createFakeD1(),env={DB,STORAGE_COMPRESSION:"true",STORAGE_METADATA_WRITES_ENABLED:"true"};
   const game=createInitialGame({gameId:"metadata",identityId:"actor",selfPlayMode:true});
+  game.ownershipMode="legacy_guest";
   for(let i=0;i<10;i++)assert.equal(applyServerAction(game,{type:"pass"}).ok,true);
   await persistGameState(env,game,1);
   const payload=()=>DB.prepare("SELECT format_version,state_blob,state_sha256 FROM game_payloads WHERE game_id=?1").bind(game.id).first();
@@ -154,6 +156,7 @@ test("writer canaries isolate new writes while every game retains upgraded reade
   const env={DB:createFakeD1(),STORAGE_COMPRESSION:"true",STORAGE_LARGE_STATES_ENABLED:"true",STORAGE_METADATA_WRITES_ENABLED:"true",STORAGE_WRITER_CANARY_GAME_ID:"game-"+"a".repeat(32)};
   for(const id of [env.STORAGE_WRITER_CANARY_GAME_ID,"game-"+"b".repeat(32)]){
     const game=createInitialGame({gameId:id,identityId:"actor",selfPlayMode:true});game.initialSelectionAction=null;
+    game.ownershipMode="legacy_guest";
     await persistGameState(env,game,1);
     const payload=()=>env.DB.prepare("SELECT format_version,state_blob,state_sha256 FROM game_payloads WHERE game_id=?1").bind(id).first();
     const before=await payload();game.notifications.push("Metadata changed");

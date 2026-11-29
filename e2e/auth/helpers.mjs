@@ -6,14 +6,31 @@ export async function enterUsername(page, username) {
 }
 
 export async function revealAccountEntry(page) {
-  const entry = page.getByRole("button", {name:"Account", exact:true});
-  if (!await entry.isVisible()) await page.getByRole("button", {name:"Open navigation menu", exact:true}).click();
-  await expect(entry).toBeVisible();
-  return entry;
+  // A viewport change can replace the desktop header with the mobile menu.
+  // Wait until the rendered controls agree with the shell's published layout
+  // mode so callers never retain the element that is about to be detached.
+  await expect.poll(() => page.evaluate(() => {
+    const app = document.querySelector('#app');
+    const narrow = app?.getAttribute('data-shell-layout-mode') === 'narrow';
+    const desktop = document.querySelector('[data-action="account-open"]:not([data-header-menu-close])');
+    const toggle = document.querySelector('[data-action="toggle-header-menu"]');
+    return narrow ? !desktop && Boolean(toggle) : Boolean(desktop);
+  })).toBe(true);
+  const desktopEntry = page.locator('[data-action="account-open"]:not([data-header-menu-close])');
+  if (await desktopEntry.isVisible()) return desktopEntry;
+  await page.getByRole("button", {name:"Open navigation menu", exact:true}).click();
+  const menuEntry = page.locator('[data-action="account-open"][data-header-menu-close="true"][tabindex="0"]');
+  await expect(menuEntry).toBeVisible();
+  return menuEntry;
 }
 
 export async function waitForAccountStartup(page) {
   await expect(page.getByTestId("home-create-game")).toBeVisible();
+  await waitForShellStartup(page);
+}
+
+async function waitForShellStartup(page) {
+  await expect(page.locator('.shell-header')).toBeVisible();
   // Read one DOM state. Separate locator calls can straddle the transition
   // from Connecting to retry and falsely observe both indicators as absent.
   await expect.poll(() => page.evaluate(() => ({
@@ -23,20 +40,13 @@ export async function waitForAccountStartup(page) {
   }))).toEqual({ header: true, retry: false, connecting: false });
 }
 
-// Resume from the existing board without creating a replacement game. On the
-// public home page the real Start new game action supplies the account gate.
+// Coexistence never turns guest play into an implicit account gate. Enter the
+// separate account mode explicitly so signed-out game creation stays guest-owned.
 export async function openPlaySignIn(page) {
   const inviteClose=page.getByRole("button",{name:"Close invite",exact:true});
   if(await inviteClose.isVisible())await inviteClose.click();
-  const board = page.locator("#shell-board button").first();
-  if (new URL(page.url()).hash.startsWith("#/game/") || await board.isVisible()) {
-    await expect(board).toBeVisible();
-    await board.click();
-  }
-  else {
-    await waitForAccountStartup(page);
-    await page.getByTestId("home-create-game").click();
-  }
+  await waitForShellStartup(page);
+  await (await revealAccountEntry(page)).click();
   await expect(page.getByTestId("account-dialog")).toBeVisible();
   await waitForOverlayEntry(page.getByTestId("account-dialog"));
 }
@@ -47,11 +57,16 @@ export async function signOutAndOpenSignIn(page) {
   await openPlaySignIn(page);
 }
 
-// Home authentication resumes the chosen Friend introduction, never silently
-// creates a match. Tests must explicitly choose whether to play or dismiss it.
+// Authentication and game creation are separate coexistence decisions. Older
+// account journeys still use this helper for their Friend-game continuation,
+// so explicitly choose the account-owned Friend action after authentication.
 export async function waitForFriendIntroduction(page) {
   const story=page.getByRole('dialog',{name:'Friend',exact:true});
   const continuationError = page.getByTestId('account-continuation-error');
+  if (!await story.or(continuationError).first().isVisible()) {
+    await waitForAccountStartup(page);
+    await page.getByTestId('home-create-game').click();
+  }
   await expect(story.or(continuationError).first()).toBeVisible();
   // Authentication already succeeded. This explicit action retries only page
   // reads and resumes the saved intent, never another credential submission.

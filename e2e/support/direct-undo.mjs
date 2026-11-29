@@ -16,7 +16,7 @@ export async function selectRecordedUndoMove(row,move){
   const moveNumber=(await row.getAttribute('aria-label'))?.match(/ · Move (\d+):/);
   expect(moveNumber).not.toBeNull();
   await expect(page.locator('#shell-board-turn-indicator')).toHaveText(`Move ${moveNumber[1]}`);
-  await expect(page.locator('#shell-game-alerts [data-alert-stack-card].is-active [data-board-context] .board-context-content')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Board context',exact:true}).locator('.board-context-content')).toBeVisible();
   expect(move?.snapshot?.pieces?.length).toBeGreaterThan(0);
   await expect(row).toHaveAttribute('data-move-id',move.moveId);
   const board=page.getByTestId('game-board');await expect(board).toBeVisible();

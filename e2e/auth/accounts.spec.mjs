@@ -676,7 +676,7 @@ test("tutorial saving reports diagnostics, coalesces actions, and ignores a late
   await expect(page.getByRole("button", { name: "Finish Tutorial", exact: true })).toBeEnabled();
 });
 
-for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load during a ${gesture} gesture does not swallow the play gate click`, async ({ page }) => {
+for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load during a ${gesture} gesture does not swallow the guest play click`, async ({ page }) => {
   // Hold application time only while preparing the deliberately parked reads.
   // Real input actionability can take longer than the normal read deadline.
   const frozenAt = Date.now();
@@ -728,7 +728,7 @@ for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load dur
     await expect(dialog(page)).not.toBeVisible();
     if (gesture === "pointer") await page.mouse.up();
     else await page.keyboard.up("Space");
-    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Friend',exact:true})).toBeVisible();
     // Rendering is deferred while activation is held. Check its success after
     // release, so an error path cannot masquerade as a finished home load.
     await expect(page.getByTestId("home-section-skeleton")).toHaveCount(0);
@@ -746,7 +746,7 @@ for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load dur
   }
 });
 
-test("a stalled startup read recovers without granting guest play", async ({ page }) => {
+test("a stalled startup read recovers before granting guest play", async ({ page }) => {
   let requests = 0, release, resumed;
   const held = new Promise(resolve => { release = resolve; });
   const recoveryStarted = new Promise(resolve => { resumed = resolve; });
@@ -764,7 +764,8 @@ test("a stalled startup read recovers without granting guest play", async ({ pag
     await waitForAccountStartup(page);
     expect(requests).toBeGreaterThanOrEqual(2);
     await page.getByTestId("home-create-game").click();
-    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Friend',exact:true})).toBeVisible();
+    await expect(dialog(page)).not.toBeVisible();
     await expect(page).not.toHaveURL(/#\/game\//);
   } finally { release(); }
 });
@@ -918,7 +919,7 @@ test("a delayed play continuation is discarded after a cross-tab account switch"
   try {
     await sibling.goto("/");
     await foreground(page);
-    await page.getByTestId("home-create-game").click();
+    await openPlaySignIn(page);
     await enterUsername(page, first);
     await dialog(page).getByLabel("Password", { exact: true }).fill(password);
     await page.evaluate(() => { window.__holdAccountLists = true; });
@@ -985,7 +986,7 @@ test("a delayed play continuation is discarded after a cross-tab account switch"
 
 test('a failed continuation read preserves the play choice for explicit retry', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId("home-create-game").click();
+  await openPlaySignIn(page);
   await dialog(page).getByRole('button', { name: 'Create account', exact: true }).click();
   const username=uniqueName();
   await enterUsername(page, username);

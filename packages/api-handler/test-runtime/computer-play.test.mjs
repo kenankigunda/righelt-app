@@ -25,9 +25,10 @@ for (const accounts of [true, false]) test(`native ${accounts ? 'account' : 'gue
       return { id, token, context };
     };
     const a = await seed('owner',1), a2 = await seed('owner',2), b = await seed('viewer',3);
+    if(accounts)await db.prepare("UPDATE account_cutover SET phase='coexistence',account_play_enabled=1,account_services_available=1,canary_account_id='owner',account_launched_at=1 WHERE singleton=1").run();
     const call = async (route, actor, body) => {
       const query = !accounts && body === undefined ? `?identityId=${encodeURIComponent(actor.id)}` : '';
-      const response = await runtime.dispatchFetch(`https://test/api/shell/${route}${query}`, { method: body === undefined ? 'GET' : 'POST', headers: { Origin: 'https://test', 'Content-Type': 'application/json', 'X-Righelt-Auth': '1', 'X-Righelt-Auth-Version': '2', Cookie: `__Host-righelt_session=${actor.token}`, 'X-Righelt-Session': actor.context }, ...(body === undefined ? {} : { body: JSON.stringify({ protocolVersion: 2, identityId: actor.id, ...body }) }) });
+      const response = await runtime.dispatchFetch(`https://test/api/shell/${route}${query}`, { method: body === undefined ? 'GET' : 'POST', headers: { Origin: 'https://test', 'Content-Type': 'application/json', ...(accounts?{'X-Righelt-Auth':'1','X-Righelt-Auth-Version':'3',Cookie:`__Host-righelt_session=${actor.token}`,'X-Righelt-Session':actor.context}:{}) }, ...(body === undefined ? {} : { body: JSON.stringify({ protocolVersion: 2, identityId: actor.id, ...body }) }) });
       return { status: response.status, body: await response.json() };
     };
     for(const [name,modelId]of [['cached',undefined],['explicit-retained','initial-1554'],['explicit-published',CURRENT_COMPUTER_MODEL.id]]){
@@ -118,8 +119,10 @@ for (const accounts of [true, false]) test(`native ${accounts ? 'account' : 'gue
     const oldRow = await db.prepare('SELECT state_json, gameplay_revision FROM live_games WHERE game_id=?').bind(game.id).first();
     const oldGame = JSON.parse(oldRow.state_json);
     oldGame.id = 'retained-account-game'; delete oldGame.archiveStartRevision;
+    await db.prepare("INSERT INTO account_game_write_permits(permit_id,game_id,actor_id,valid) VALUES('retained-seed','retained-account-game','owner',1)").run();
     await db.prepare("INSERT INTO live_games(game_id,created_at,updated_at,latest_activity_at,state_json,event_seq,gameplay_revision,ownership_mode) VALUES(?1,?2,?3,?3,?4,0,?5,'account_v1')")
       .bind(oldGame.id,oldGame.createdAt,oldGame.updatedAt,JSON.stringify(oldGame),oldRow.gameplay_revision).run();
+    await db.prepare("DELETE FROM account_game_write_permits WHERE permit_id='retained-seed'").run();
     const oldRoute = endpoint => `games/${oldGame.id}/${endpoint}`;
     const oldHistory = await call(oldRoute('decision-history'),a,{});
     assert.equal(oldHistory.body.partial,true);

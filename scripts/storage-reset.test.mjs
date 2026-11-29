@@ -39,8 +39,8 @@ test("read-only verification cannot authorize retirement",async()=>{
   const metadata={version:1,oldName:"old",newName:"new",newId:"22222222-2222-2222-2222-222222222222",prepared:true,generation:"generation",fenced:true,verified:false};
   writeFileSync(receipt,JSON.stringify(metadata));
   const options=parseResetArgs(["verify","--old","old","--new","new","--receipt",receipt,"--origin","https://test"]);
-  const fetcher=async()=>Response.json({ok:true,storageGeneration:"generation",maintenance:false});
-  const run=args=>{if(args[1]==="delete")throw Error("deletion_must_not_happen");return JSON.stringify([{results:[{activated_at:null,maintenance:1}]}]);};
+  const fetcher=async()=>Response.json({ok:true,storageGeneration:"generation",maintenance:false,phase:"guest_only",guestPlayEnabled:true,accountPlayEnabled:false,accountServicesAvailable:false});
+  const run=args=>{if(args[1]==="delete")throw Error("deletion_must_not_happen");return JSON.stringify([{results:[{policy_version:3,phase:"guest_only",guest_play_enabled:1,account_play_enabled:0,account_services_available:0,account_launched_at:null,guest_disabled_at:null,maintenance:1}]}]);};
   try{
     assert.equal((await runStorageReset(options,{fetcher,run})).verified,false);
     assert.equal(JSON.parse(readFileSync(receipt,"utf8")).verified,false);

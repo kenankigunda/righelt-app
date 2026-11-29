@@ -1,5 +1,5 @@
 // Shared by browser validation, API sessions and private hashing Workers.
-export const AUTH_PROTOCOL_VERSION = 2;
+export const AUTH_PROTOCOL_VERSION = 3;
 export const AUTH_BOOTSTRAP_TIMEOUT_MS = 5000;
 export const AUTH_LOGOUT_ATTEMPT_TIMEOUT_MS = 5000;
 export const SESSION_COOKIE = '__Host-righelt_session';

@@ -17,6 +17,66 @@ for (const existing of [false, true]) test(`I-04 durability schema preserves ${e
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM live_legacy_command_tombstones").get().n, 0);
   } finally { db.close(); }
 });
+
+test("play policy guards isolate guest and account writes across coexistence and maintenance", () => {
+  const db = new DatabaseSync(":memory:");
+  let insertGame;
+  const permit = (id, actor = 'account') => db.prepare("INSERT INTO account_game_write_permits(permit_id,game_id,actor_id,valid) VALUES (?,?,?,1)").run(`permit-${id}`,id,actor);
+  const clearPermit = id => db.prepare("DELETE FROM account_game_write_permits WHERE game_id=?").run(id);
+  try {
+    for (const file of readdirSync(folder).filter((file) => file.endsWith(".sql")).sort()) db.exec(migration(file));
+    insertGame = db.prepare("INSERT INTO live_games(game_id,created_at,updated_at,latest_activity_at,state_json,event_seq,gameplay_revision,ownership_mode,player1_identity_id,player2_identity_id,has_smoke_identity) VALUES (?,'d','d','d','{}',0,0,?,?,?,?)");
+    db.prepare("INSERT INTO accounts(account_id,username,username_canonical,display_name,created_at,password_hash) VALUES ('account','tester','tester','Tester',1,'hash')").run();
+
+    insertGame.run('guest','legacy_guest','guest',null,0);
+    db.exec("UPDATE live_games SET updated_at='guest-only' WHERE game_id='guest'");
+    permit('account');
+    assert.throws(() => insertGame.run('account','account_v1','account',null,0), /play_policy_write_denied/);
+    clearPermit('account');
+
+    db.exec("UPDATE account_cutover SET maintenance=1,account_play_enabled=1,account_services_available=1,canary_account_id='account'");
+    permit('prelaunch-canary','account');
+    insertGame.run('prelaunch-canary','account_v1','account','account',1);
+    db.exec("UPDATE live_games SET updated_at='private-canary' WHERE game_id='prelaunch-canary'");
+    clearPermit('prelaunch-canary');
+    db.exec("UPDATE account_cutover SET maintenance=0");
+    permit('prelaunch-canary','account');
+    assert.throws(() => db.exec("UPDATE live_games SET updated_at='public-too-early' WHERE game_id='prelaunch-canary'"), /play_policy_write_denied/);
+    clearPermit('prelaunch-canary');
+
+    db.exec("UPDATE account_cutover SET phase='coexistence',account_launched_at=1");
+    db.exec("UPDATE live_games SET updated_at='coexistence' WHERE game_id='guest'");
+    permit('account');
+    insertGame.run('account','account_v1','account',null,0);
+    db.exec("INSERT INTO live_events(game_id,event_seq,payload_json) VALUES ('account',1,'{}')");
+    clearPermit('account');
+    assert.throws(() => db.exec("UPDATE live_games SET updated_at='unowned' WHERE game_id='account'"), /play_policy_write_denied/);
+    assert.throws(() => db.exec("INSERT INTO live_events(game_id,event_seq,payload_json) VALUES ('account',2,'{}')"), /play_policy_write_denied/);
+
+    permit('guest','account');
+    assert.throws(() => db.exec("UPDATE live_games SET updated_at='wrong-authority' WHERE game_id='guest'"), /play_policy_write_denied/);
+    clearPermit('guest');
+
+    permit('canary','account');
+    insertGame.run('canary','account_v1','account','account',1);
+    clearPermit('canary');
+    db.exec("UPDATE account_cutover SET maintenance=1");
+    assert.throws(() => db.exec("UPDATE live_games SET updated_at='paused' WHERE game_id='guest'"), /play_policy_write_denied/);
+    permit('account');
+    assert.throws(() => db.exec("UPDATE live_games SET updated_at='paused' WHERE game_id='account'"), /play_policy_write_denied/);
+    clearPermit('account');
+    permit('canary','account');
+    db.exec("UPDATE live_games SET updated_at='canary' WHERE game_id='canary'");
+    clearPermit('canary');
+
+    db.exec("UPDATE account_cutover SET maintenance=0,account_services_available=0");
+    db.exec("UPDATE live_games SET updated_at='guest-during-outage' WHERE game_id='guest'");
+    permit('account');
+    assert.throws(() => db.exec("UPDATE live_games SET updated_at='outage' WHERE game_id='account'"), /play_policy_write_denied/);
+    clearPermit('account');
+    assert.throws(() => db.exec("UPDATE account_cutover SET phase='account_only',guest_play_enabled=0,guest_disabled_at=2"), /account_only_not_authorized/);
+  } finally { db.close(); }
+});
 test("I-01 actual SQL guard aborts stale writes and permits forward revision", () => {
   const db = new DatabaseSync(":memory:");
   try {

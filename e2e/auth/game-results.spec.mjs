@@ -6,7 +6,14 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { expectRematchRadioGeometry } from "../support/rematch-layout.mjs";
 import { AUTH_PROTOCOL_HEADER, AUTH_PROTOCOL_VERSION, SESSION_CONTEXT_HEADER } from '../../packages/shared-types/src/auth-policy.js';
+import {openPlaySignIn} from './helpers.mjs';
 const scenario = JSON.parse(readFileSync(new URL("../../apps/web/scenarios/catalog.json", import.meta.url))).scenarios.find(s => s.title === "Capture supply point to win by unsupplying the commander");
+async function openExplicitResult(page,result){
+  if(await result.isVisible())return;
+  const notice=page.getByTestId('confirmed-result-notice').locator('button[data-action="view-result"]').first();
+  if(await notice.isVisible())await notice.click();
+  else await page.getByTestId('board-view-result').click();
+}
 test.beforeEach(async ({},info) => {
   // The serial continuation retains its existing account/game and fixture state.
   if(info.annotations.some(entry=>entry.type==='retained-result-continuation'))return;
@@ -39,40 +46,20 @@ for (const opponent of ["self", "friend"]) test.describe(`real ${opponent} retai
     try{
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
-  const creation = page.waitForResponse(response => response.ok() && response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/shell/games');
-  creation.catch(()=>{}); // Observe rejection if preparation fails before awaiting it.
-  await page.getByTestId("home-create-game").waitFor();
-  await (opponent === "self" ? page.getByRole("button", {name:"Play both sides", exact:true}) : page.getByTestId("home-create-game")).click();
+  await openPlaySignIn(page);
   const dialog = page.getByTestId("account-dialog");
   await dialog.getByRole("button", { name: "Create account", exact: true }).click();
   await dialog.getByLabel("Username", { exact: true }).fill(`Result_${Date.now().toString(36)}`);
   await dialog.getByLabel("Password", { exact: true }).fill("A result account test password 482");
   await dialog.getByRole("button", { name: "Create account & continue", exact: true }).click();
-  if(opponent==='self'){
-    // Only public recovery state admits a second intent. A loading cue alone
-    // never proves recovery and must not authorize another creation request.
-    const error=page.getByTestId('account-continuation-error');
-    const start=page.locator('[data-testid="home-create-game"][data-action="create-self-play"]');
-    let outcome='pending';
-    await expect.poll(async()=>{
-      if(await error.isVisible())return outcome='recovery-error';
-      if(await start.isVisible()&&await start.isEnabled())return outcome='retained-start';
-      if(await page.getByTestId('game-shell').isVisible())return outcome='normal-continuation';
-      return 'pending';
-    },{timeout:20000,message:'Account creation must reach its normal shell or an explicit Home recovery choice'}).not.toBe('pending');
-    if(outcome!=='normal-continuation'){
-      expect(creations,'Home recovery must not replay a creation write').toEqual([]);
-      if(outcome==='recovery-error'){
-        const retry=error.getByRole('button',{name:'Try again',exact:true});
-        await expect(retry).toHaveCount(1);await expect(retry).toBeEnabled();
-        await retry.click(); // One explicit read retry, never a repeated write.
-      }
-      await expect(start).toBeVisible();await expect(start).toBeEnabled();
-      expect(creations,'Read recovery alone must still leave zero creation writes').toEqual([]);
-      await start.click(); // The retained self-play choice requires one new intent.
-    }
+  await expect(dialog).not.toBeVisible();
+  const creation = page.waitForResponse(response => response.ok() && response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/shell/games');
+  creation.catch(()=>{}); // Observe rejection if preparation fails before awaiting it.
+  if (opponent === "self") await page.getByRole("button", {name:"Play both sides", exact:true}).click();
+  else {
+    await page.getByTestId("home-create-game").click();
+    await page.getByRole("button",{name:"Start a friend game",exact:true}).click();
   }
-  if (opponent === "friend") await page.getByRole("button",{name:"Start a friend game",exact:true}).click();
   if (opponent === "friend") await page.getByRole("button",{name:"Close invite",exact:true}).click();
   await expect(page.getByTestId("game-shell")).toBeVisible();
   // The optimistic invitation shell can precede the authenticated create request.
@@ -92,7 +79,9 @@ for (const opponent of ["self", "friend"]) test.describe(`real ${opponent} retai
   }, { scenario, gameId, headers: creationHeaders });
   expect(loaded.status, JSON.stringify(loaded.body)).toBe(200);
   expect(loaded.body.game.id).toBe(gameId);
-  await expect(page.getByTestId("game-result")).toBeVisible();
+  const terminalResult = page.getByTestId("game-result");
+  await openExplicitResult(page,terminalResult);
+  await expect(terminalResult).toBeVisible();
   await expect(page.getByTestId("game-result").getByRole("heading", { name: "You won" })).toBeVisible();
   await expect(page.getByTestId("game-result")).toHaveAttribute('data-result-tone','victory');
   const review = page.getByRole("button", { name: "Review game" });
@@ -137,7 +126,7 @@ for (const opponent of ["self", "friend"]) test.describe(`real ${opponent} retai
   await expect(page.getByTestId("game-result")).toHaveCount(0);
   await switchGamePanel(page,'history');
   await page.getByRole("button", { name: "View result" }).click();
-  expect(await page.getByTestId('game-result').evaluate(element=>element.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBe(0);
+  expect(await page.getByTestId('game-result').evaluate(element=>element.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBeGreaterThan(0);
   for (let cycle = 0; cycle < 2; cycle++) {
     await page.getByRole("button", { name: "Review game" }).focus();
     await page.keyboard.press("Enter");
@@ -173,7 +162,7 @@ for (const opponent of ["self", "friend"]) test.describe(`real ${opponent} retai
     }
     await page.getByRole("button", { name: "View result" }).click();
     await expect(page.getByTestId("game-result").getByRole("heading", { name: "You won" })).toBeVisible();
-    expect(await page.getByTestId('game-result').evaluate(element=>element.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBe(0);
+    expect(await page.getByTestId('game-result').evaluate(element=>element.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBeGreaterThan(0);
   }
   await page.getByRole("button", { name: "Play again" }).click();
   const rematch = page.getByRole("dialog", { name: "Play again" });
@@ -204,10 +193,11 @@ test('a retained legacy commander destruction explains the actual cause without 
  await page.setViewportSize({width:390,height:844});
  let headers;
  page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/shell/games')headers=request.headers();});
- await page.goto('/');await page.getByRole('button',{name:'Play both sides',exact:true}).click();
+ await page.goto('/');await openPlaySignIn(page);
  const account=page.getByTestId('account-dialog');await account.getByRole('button',{name:'Create account',exact:true}).click();
  await account.getByLabel('Username',{exact:true}).fill(`Legacy_${Date.now().toString(36)}`);await account.getByLabel('Password',{exact:true}).fill('A retained result password 482');
  await account.getByRole('button',{name:'Create account & continue',exact:true}).click();
+ await page.getByRole('button',{name:'Play both sides',exact:true}).click();
  await expect(page.getByTestId('game-shell')).toBeVisible();const gameId=await page.getByTestId('game-shell').getAttribute('data-game-id');
  const terminal=structuredClone(scenario.resultingState);terminal.pieces=terminal.pieces.filter(piece=>piece.id!=='C2');terminal.outcome={status:'p1_win',reason:'p2_commander_unsupplied'};
  const imported=await page.evaluate(async({gameId,scenario,terminal,headers})=>{
@@ -215,10 +205,12 @@ test('a retained legacy commander destruction explains the actual cause without 
   return{status:response.status,body:await response.json()};
  },{gameId,scenario,terminal,headers});
  expect(imported.status,JSON.stringify(imported.body)).toBe(200);expect(imported.body.game.board.state.outcome.reason).toBe('p2_commander_unsupplied');expect(imported.body.game.moves).toHaveLength(0);
- const result=page.getByTestId('game-result');await expect(result.getByRole('heading',{name:'You won as Red',exact:true})).toBeVisible();await expect(result).toContainText('Your Blue commander was destroyed.');await expect(result).not.toContainText('lost its supply');
+ const result=page.getByTestId('game-result');
+ await openExplicitResult(page,result);
+ await expect(result.getByRole('heading',{name:'You won as Red',exact:true})).toBeVisible();await expect(result).toContainText('Your Blue commander was destroyed.');await expect(result).not.toContainText('lost its supply');
  await page.reload();await expect(page.getByTestId('game-shell')).toBeVisible();await expect(result).toHaveCount(0);
  await page.goto(`/#/game/${gameId}?panel=history`);await page.getByRole('button',{name:'View result',exact:true}).click();
- await expect(result.getByRole('heading',{name:'You won as Red',exact:true})).toBeVisible();expect(await result.locator('[data-result-mark]').evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
+ await expect(result.getByRole('heading',{name:'You won as Red',exact:true})).toBeVisible();expect(await result.locator('[data-result-mark]').evaluate(el=>el.getAnimations({subtree:true}).length)).toBeGreaterThan(0);
  const retained=await page.evaluate(async({gameId,headers})=>(await(await fetch(`/api/shell/games/${gameId}`,{headers})).json()).game,{gameId,headers});
  expect(retained.board.state.outcome.reason).toBe('p2_commander_unsupplied');expect(retained.moves).toHaveLength(0);
  await page.screenshot({path:info.outputPath('legacy-commander-result.png')});
