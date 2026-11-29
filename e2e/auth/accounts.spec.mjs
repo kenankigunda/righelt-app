@@ -336,8 +336,7 @@ test("account forms support autofill, keyboard focus, narrow layouts and cancell
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const trigger = page.getByTestId("home-create-game");
-  await trigger.click();
+  await openPlaySignIn(page);
   await expect(dialog(page).getByLabel("Username", { exact: true })).toHaveAttribute("autocomplete", "username");
   await expect(dialog(page).getByLabel("Password", { exact: true })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Create account", exact: true }).click();
@@ -356,7 +355,9 @@ test("account forms support autofill, keyboard focus, narrow layouts and cancell
   expect(box.x + box.width).toBeLessThanOrEqual(391);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).not.toBeVisible();
-  await expect(trigger).toBeFocused();
+  // The narrow account entry lives in the navigation menu. Closing its dialog
+  // returns focus to the stable menu toggle rather than a now-hidden menu item.
+  await expect(page.getByRole("button", { name: "Open navigation menu", exact: true })).toBeFocused();
   expect(new URL(page.url()).hash).not.toContain("game/");
 });
 
@@ -810,7 +811,7 @@ test("switching accounts in another tab retires the old settings form", async ({
   } finally { await sibling.close(); }
 });
 
-test("keyboard board activation opens sign in without losing the board", async ({ page, browser }) => {
+test("keyboard board activation stays view-only until explicit sign in without losing the board", async ({ page, browser }) => {
   const username = uniqueName();
   await register(page, username, { gate: true });
   const gameUrl = page.url();
@@ -834,7 +835,14 @@ test("keyboard board activation opens sign in without losing the board", async (
     await makeAccountMove(owner);
     await expect.poll(() => getHistoryMoveCount(page)).toBeGreaterThan(before);
     await expect(cell).toBeFocused();
+    await expect(page.getByText("Sign in to play this account game.", { exact: false })).toBeVisible();
     await page.keyboard.press("Enter");
+    // Wrong-mode direct links remain inspectable and never turn a board gesture
+    // into implicit account authority. Authentication is a separate action.
+    await expect(dialog(page)).not.toBeVisible();
+    expect(page.url()).toBe(gameUrl);
+    await expect(page.getByTestId("game-board")).toBeVisible();
+    await openPlaySignIn(page);
     await expect(dialog(page).getByRole("heading", { name: "Log in to start playing", exact: true })).toBeVisible();
     await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
     expect(page.url()).toBe(gameUrl);
@@ -1015,6 +1023,7 @@ test('a failed continuation read preserves the play choice for explicit retry', 
 test("long profile names remain accessible to observers without covering the board", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await register(page, uniqueName(), { gate: true });
+  const gameId = decodeURIComponent(new URL(page.url()).hash.match(/^#\/game\/([^?]+)/)[1]);
   await account(page);
   const displayName = profileLayoutDisplayName;
   await dialog(page).getByLabel("Display name", { exact: true }).fill(displayName);
@@ -1045,8 +1054,9 @@ test("long profile names remain accessible to observers without covering the boa
     await expect(profile).toHaveText(displayName);await expect(profile).toHaveAttribute('data-username',username);
   }finally{await observerContext.close();}
   await page.getByRole('link',{name:'Righelt',exact:true}).click();
-  const card=page.locator('[data-home-section-root="my"] .mini-board-card-link-surface').first();
-  await expect(card.locator('.home-card-matchup bdi').first()).toHaveText('You');
+  const card=page.locator(`a.mini-board-card-link-surface[data-game-id="${gameId}"]`);
+  await expect(card).toBeVisible();
+  await expect(card.locator('.game-title-matchup bdi').first()).toHaveText('You');
   await expect(card.locator('.mini-board-preview-status')).toHaveText('Your turn to play');
   await page.screenshot({path:test.info().outputPath('canonical-home-name-desktop.png')});
   await page.setViewportSize({width:390,height:900});

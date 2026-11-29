@@ -364,10 +364,11 @@ let homeReadVisit = 0;
 const HOME_READ_TRANSITION_LIMIT = 16;
 const homeReadTransitions = [];
 let homeReadTransitionsTrusted = true;
+let accountTransitionPending = false;
 const hydrateRoute = createRouteHydration();
 const account = createAccountController({ storage,
-  onTransition: (next, source) => { if (accountInitialized) { accountDialog.onTransition(source); resetAccountTransport(next); } },
-  onChange: () => { document.documentElement.dataset.viewPreference = account.snapshot().session.account?.preferences?.view || "focused"; if (account.snapshot().ready) accountStartupError = ""; if (accountInitialized) { accountDialog.refreshSession(); render({ animatePanels: false, includeBoard: false }); if(storageResetPending && account.snapshot().ready){storageResetPending=false;queueMicrotask(()=>{navigateTo("#/");startRouteSync();});} } },
+  onTransition: (next, source) => { if (accountInitialized) { accountTransitionPending = true; accountDialog.onTransition(source); resetAccountTransport(next); } },
+  onChange: () => { document.documentElement.dataset.viewPreference = account.snapshot().session.account?.preferences?.view || "focused"; if (account.snapshot().ready) accountStartupError = ""; if (accountInitialized) { accountDialog.refreshSession(); const includeBoard = accountTransitionPending; accountTransitionPending = false; render({ animatePanels: false, includeBoard }); if(storageResetPending && account.snapshot().ready){storageResetPending=false;queueMicrotask(()=>{navigateTo("#/");startRouteSync();});} } },
 });
 let accountDialog=null;
 let storyDialog=null;
@@ -2386,11 +2387,15 @@ const syncBoardContextDetails = game => {
   if(host)patchToolHtml(host,renderBoardDetails(game));
 };
 
-const renderBoardPanel = (game) => `
+const renderBoardPolicyStatus = game => `
   ${account.snapshot().maintenance ? '<p class="alert" role="status">Play is temporarily paused. You can still browse and watch games.</p>' : ''}
   ${game.ownershipMode === "legacy_guest" && account.snapshot().session.authenticated ? '<p class="alert" role="status">This guest game is view-only while you are signed in. Log out to return to guest play.</p>' : ''}
   ${game.ownershipMode === "account_v1" && !account.snapshot().session.authenticated ? '<p class="alert" role="status">Sign in to play this account game. The board remains available to view.</p>' : ''}
   ${game.ownershipMode === "account_v1" && account.snapshot().session.authenticated && !account.snapshot().available ? '<p class="alert" role="status">Account play is temporarily paused. You can log out to use independent guest play.</p>' : ''}
+`;
+
+const renderBoardPanel = (game) => `
+  <div data-board-policy-status>${renderBoardPolicyStatus(game)}</div>
   ${renderBoardHeadingSlot()}
   ${renderBoardMessageSlot({id:"shell-board-preview-label",boardSize:game.currentSnapshot?.boardSize??10})}
   <div class="board-wrap" data-testid="game-board-wrap">
@@ -2796,6 +2801,7 @@ const updateMountedGameShell = ({ game, inviteFromRole = null, inviteToken = nul
   const joinEl = shellRoot.querySelector('[data-game-panel="join"]');
   const participantsEl = shellRoot.querySelector('[data-testid="participants-list"]');
   const historyEl = shellRoot.querySelector('[data-game-panel="history"]');
+  const boardPolicyStatusEl = shellRoot.querySelector('[data-board-policy-status]');
   let historyTransition = null;
   const inviteLink = `${window.location.origin}${window.location.pathname}${buildInviteHash(
     game.inviteToken || inviteToken || game.id,
@@ -2843,6 +2849,10 @@ const updateMountedGameShell = ({ game, inviteFromRole = null, inviteToken = nul
   if (historyEl instanceof HTMLElement) {
     historyTransition = historySelectionTransition.capture(shellRoot);
     patchToolHtml(historyEl, renderHistoryPanel(game));
+  }
+  if (boardPolicyStatusEl instanceof HTMLElement) {
+    const html = renderBoardPolicyStatus(game);
+    if (boardPolicyStatusEl.innerHTML !== html) patchNotificationHtml(boardPolicyStatusEl, html);
   }
   syncBoardContextDetails(game);boardContextPresentation.restoreIncomingFocus(incomingFocus);
   if (includeBoard || mountedBoardGameId === game.id || !document.querySelector("#shell-board .cell")) {
@@ -4382,6 +4392,7 @@ function resetAccountTransport(next) {
   hostInvite=null;inviteVisit++;inviteFeedback="";inviteFallback=null;preparedPlayerInvitations.clear();
   gameSound.leaveGame();storyDialog.close();inlineProfiles.close();
   const gameId = getCurrentViewedGameId();
+  const visibleView = gameId && !storageChanged ? transport.getGameViewModel?.(gameId) : null;
   const visible = gameId && !storageChanged ? transport.getAuthoritativeGame?.(gameId) : null;
   routeSyncRequestId++;
   destinationRecovery.reset();
@@ -4397,6 +4408,7 @@ function resetAccountTransport(next) {
   homeSections = { my: createHomeSectionState("My games"), completed: createHomeSectionState("Your completed games"), other: createHomeSectionState("Other games"), smoke: createHomeSectionState("Deploy smoke player") };
   syncStore = makeAccountSyncStore(next);transport = syncStore;subscribeToTransport();
   if (visible) {
+    visible.ownershipMode ??= visibleView?.ownershipMode;
     for (const key of ['canRecordMove','canEndTurn','canInvite','canPlayAsBothPlayers','canUndoLastMove']) visible[key] = false;
     visible.legalActions=[];visible.myRoles=[];visible.myRole=null;visible.inviteToken=null;delete visible.inviteTokens;
     visible.pendingJoinRequests=[];visible.pendingRevertRequest=null;visible.myPendingRevertRequest=null;visible.approvableRevertRequest=null;visible.approvableRequesterIds=[];visible.pendingPlayerRequestSeat=null;
