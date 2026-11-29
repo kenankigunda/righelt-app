@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { createAccountController } from "../shell/account-controller.js";
+import { accountBootstrap, guestBootstrap } from "./account-policy-fixture.mjs";
 
 const source = readFileSync(new URL("../shell/app.js", import.meta.url), "utf8");
 const extract = (start, end) => {
@@ -15,8 +16,8 @@ const action = extract("  if (action === 'opponent-story')", '  if (action === "
 
 // Integrate the real account adoption and shell continuation. Native modal/focus
 // behavior and the actual bootstrap endpoint are covered by home-create-refresh.
-for (const accountsRequired of [false, true]) {
-  test(`initial session adoption finishes before the introduction opens (accounts=${accountsRequired})`, async () => {
+for (const accountMode of [false, true]) {
+  test(`initial session adoption finishes before the introduction opens (account mode=${accountMode})`, async () => {
     let release;
     const held = new Promise(resolve => { release = resolve; });
     const events = [];
@@ -26,7 +27,7 @@ for (const accountsRequired of [false, true]) {
       fetcher: async url => {
         if (url.endsWith('/bootstrap')) {
           await held;
-          return Response.json({ authProtocolVersion: 2, accountsRequired });
+          return Response.json(accountMode ? accountBootstrap() : guestBootstrap());
         }
         assert.equal(url, '/api/auth/session');
         return Response.json({ ok: true, authenticated: false });
@@ -48,7 +49,7 @@ for (const accountsRequired of [false, true]) {
       assert.equal(account.snapshot().ready, true);
       assert.equal(account.snapshot().session.authenticated, false);
       assert.equal(open, true, "informational introduction does not require signing in");
-      assert.deepEqual(events, accountsRequired ? ['babs'] : ['retired', 'babs']);
+      assert.deepEqual(events, accountMode ? ['babs'] : ['retired', 'babs']);
     } finally { release(); account.destroy(); }
   });
 }
@@ -58,7 +59,7 @@ test("navigation during initial session adoption cancels the old introduction", 
   const held = new Promise(resolve => { release = resolve; });
   const account = createAccountController({
     storage: null, eventTarget: null, document: null, channelFactory: null,
-    fetcher: async () => { await held; return Response.json({ authProtocolVersion: 2, accountsRequired: false }); },
+    fetcher: async () => { await held; return Response.json(guestBootstrap()); },
   });
   const events = [];
   const context = { account, window: { location: { hash: '#/' } },

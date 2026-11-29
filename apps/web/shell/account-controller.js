@@ -70,9 +70,13 @@ export const createAccountController = ({
     enabled = true,
     available = true,
     maintenance = false,
+    phase = 'guest_only',
+    guestPlayEnabled = true,
+    accountPlayEnabled = false,
     ready = false,
     storageGeneration = null,
     session = { authenticated: false },
+    sessionMode = 'guest',
     generation = 0,
     busy = false,
     lastActivity = 0,
@@ -137,10 +141,14 @@ export const createAccountController = ({
     enabled,
     available,
     maintenance,
+    phase,
+    guestPlayEnabled,
+    accountPlayEnabled,
     ready,
     siteKey,
     ...(storageGeneration ? { storageGeneration } : {}),
     session: structuredClone(session),
+    mode: sessionMode,
     generation,
     pendingLogout: Boolean(readPending()),
     busy,
@@ -171,6 +179,7 @@ export const createAccountController = ({
           expiresAt: input.expiresAt,
         }
       : { authenticated: false };
+    if (next.authenticated) sessionMode = 'account';
     if (
       next.authenticated &&
       session.authenticated &&
@@ -336,6 +345,7 @@ export const createAccountController = ({
         await request("/api/auth/logout", {}, { context: current.contextId, signal: controller.signal, cookieLocked: true });
       pendingLogout = null;
       ownsLogout = false;
+      sessionMode = 'guest';
       clearLogoutRetry();
       logoutRetryDelay = 1000;
       write(LOGOUT_PENDING_KEY, null);
@@ -359,7 +369,7 @@ export const createAccountController = ({
     return logoutFlight;
   };
   const hydrate = async (signal) => {
-    if (!enabled || !available || destroyed || busy) return snapshot();
+    if (destroyed || busy || (!accountPlayEnabled && !available && phase !== 'coexistence')) return snapshot();
     if (readPending()) {
       await finishLogout();
       return snapshot();
@@ -388,16 +398,23 @@ export const createAccountController = ({
       });
       if (
         result.authProtocolVersion !== AUTH_PROTOCOL_VERSION ||
-        typeof result.accountsRequired !== "boolean"
+        result.playProtocolVersion !== 3 ||
+        !['guest_only','coexistence','account_only'].includes(result.phase) ||
+        typeof result.guestPlayEnabled !== 'boolean' || typeof result.accountPlayEnabled !== 'boolean'
       )
         throw failure("upgrade_required");
       storageGeneration = typeof result.storageGeneration === "string" ? result.storageGeneration : null;
-      enabled = result.accountsRequired;
-      available = result.accountsAvailable !== false;
+      phase = result.phase;
+      guestPlayEnabled = result.guestPlayEnabled;
+      accountPlayEnabled = result.accountPlayEnabled;
+      enabled = accountPlayEnabled;
+      available = result.accountServicesAvailable === true;
       maintenance = result.maintenance === true;
       siteKey = result.turnstileSiteKey || null;
-      if (enabled && available) await hydrate(controller.signal);
-      else retire({ authenticated: false });
+      // Session hydration and logout remain available during a credential-service
+      // outage. Account game writes still require `available` in canPlay().
+      if (accountPlayEnabled || available || phase === 'coexistence') await hydrate(controller.signal);
+      else { sessionMode = 'guest'; retire({ authenticated: false }); }
       if (controller.signal.aborted || destroyed)
         throw failure("session_changed");
       ready = true;
@@ -519,9 +536,10 @@ export const createAccountController = ({
   const authenticatedFetch = async (url, init = {}) => {
     const epoch = generation,
       context = session.contextId;
+    const authenticatedMode = sessionMode === 'account' && session.authenticated;
     if (!ready) throw failure("auth_not_ready");
-    if (enabled && readPending()) throw failure("logout_pending");
-    if (enabled && busy && init.method && init.method !== "GET")
+    if (readPending()) throw failure("logout_pending");
+    if (authenticatedMode && busy && init.method && init.method !== "GET")
       throw failure("operation_pending");
     const controller = new AbortController();
     controllers.add(controller);
@@ -536,7 +554,7 @@ export const createAccountController = ({
     try {
       check();
       const response = await track(
-        (enabled && init.method && init.method !== "GET"
+        (authenticatedMode && init.method && init.method !== "GET"
           ? cookieRequest
           : (work) => work())(() => {
           check();
@@ -548,7 +566,7 @@ export const createAccountController = ({
             headers: {
               ...init.headers,
               ...(storageGeneration ? { [STORAGE_GENERATION_HEADER]: storageGeneration } : {}),
-              ...(enabled
+              ...(authenticatedMode
                 ? {
                     [AUTH_REQUEST_HEADER]: "1",
                     [AUTH_PROTOCOL_HEADER]: String(AUTH_PROTOCOL_VERSION),
@@ -633,6 +651,7 @@ export const createAccountController = ({
         if (!readPending() || message.logoutContext !== readPending()) return;
         pendingLogout = null;
         ownsLogout = false;
+        sessionMode = 'guest';
       }
       else if (message?.type === "changed") {
         if (message.pendingLogout) pendingLogout ||= typeof message.logoutContext === "string" ? message.logoutContext : "another-tab";
@@ -686,9 +705,9 @@ export const createAccountController = ({
     authorityLost,
     updateAccount,
     canPlay: () =>
-      !enabled ||
-      (available && !maintenance && session.authenticated &&
-        !readPending()),
+      !maintenance && !readPending() && (sessionMode === 'account'
+        ? session.authenticated && accountPlayEnabled && available
+        : guestPlayEnabled),
     destroy() {
       destroyed = true;
       clearLogoutRetry();

@@ -46,5 +46,5 @@ test("outer API logs an accepted room commit that policy recheck replaces with f
   assert.equal(response.status,503);
   assert.equal((await response.json()).error,"temporarily_unavailable");
   assert.equal(cancelled,true,"unusable large replies must release their stream");
-  assert.deepEqual(errors,[{event:'outer_failure_after_room_commit',requestId,commandId,roomEventSeq:7,gameplayRevision:4,failureCode:'temporarily_unavailable',playPolicy:{version:2,phase:'guest_only',guestPlayEnabled:false,accountPlayEnabled:false,accountServicesAvailable:false,maintenance:true}}]);
+  assert.deepEqual(errors,[{event:'outer_failure_after_room_commit',requestId,commandId,roomEventSeq:7,gameplayRevision:4,failureCode:'temporarily_unavailable',playPolicy:{version:3,phase:'guest_only',guestPlayEnabled:true,accountPlayEnabled:false,accountServicesAvailable:false,maintenance:true}}]);
 });

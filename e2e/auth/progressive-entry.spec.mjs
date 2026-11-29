@@ -385,7 +385,7 @@ test("switching forms focuses password for a preserved username and username whe
   await expect(username).toBeFocused();
 });
 
-test("public landing keeps Account visible and keyboard play opens a cancellable account gate", async ({ page }) => {
+test("public landing keeps guest play and the separate Account entry keyboard accessible", async ({ page }) => {
   let creates = 0;
   page.on("request", request => {
     if (request.method() === "POST" && new URL(request.url()).pathname === "/api/shell/games") creates++;
@@ -394,16 +394,23 @@ test("public landing keeps Account visible and keyboard play opens a cancellable
   await waitForAccountStartup(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Account", exact: true })).toHaveAttribute("data-authenticated", "false");
-  await expect(page.getByRole("button", { name: "Account", exact: true })).toHaveAttribute("data-authenticated", "false");
   const original = page.url();
   const play = page.getByTestId("home-create-game");
   await play.focus();
   await page.keyboard.press("Enter");
+  const friend = page.getByRole("dialog", { name: "Friend", exact: true });
+  await expect(friend).toBeVisible();
+  await friend.getByRole("button", { name: "Close opponent story", exact: true }).click();
+  await expect(friend).not.toBeVisible();
+  await expect(play).toBeFocused();
+  expect(page.url()).toBe(original);
+  expect(creates).toBe(0);
+  const account = page.getByRole("button", { name: "Account", exact: true });
+  await account.focus();
+  await page.keyboard.press("Enter");
   await expect(dialog(page).getByRole("heading", { name: "Log in to start playing" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog(page)).not.toBeVisible();
-  await expect(play).toBeFocused();
-  expect(page.url()).toBe(original);
   expect(creates).toBe(0);
 });
 

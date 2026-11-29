@@ -64,7 +64,7 @@ test('archive verification command reaches read-only history before its unchange
   const route=new URL(url).pathname;calls.push({route,method:options?.method??'GET'});
   let value;
   if(route==='/deploy-meta.json')value={commitSha:revision};
-  else if(route==='/api/shell/bootstrap')value={maintenance:false,accountsRequired:false,storageGeneration:generation};
+  else if(route==='/api/shell/bootstrap')value={maintenance:false,phase:'guest_only',guestPlayEnabled:true,accountPlayEnabled:false,accountServicesAvailable:false,storageGeneration:generation};
   else if(route===`/api/shell/games/${gameId}`)value={game,eventSeq:18};
   else if(route.endsWith('/apply'))value={duplicate:true,game};
   else if(route==='/api/shell/invites/owned-invite')value={gameId};

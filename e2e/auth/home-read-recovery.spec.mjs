@@ -13,6 +13,7 @@ test('cached Home survives a peer read failure and only a fresh native Start cre
   await enterUsername(page,`Read_${Date.now().toString(36)}`);
   await account.getByLabel('Password',{exact:true}).fill('A Home recovery browser password 482');
   await account.getByRole('button',{name:'Create account & continue',exact:true}).click();
+  await page.getByTestId('home-create-game').click();
   const start=page.getByRole('button',{name:'Start a friend game',exact:true});
   await expect(start).toBeVisible();await expect(start).toBeEnabled();
   const initial=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/shell/games');

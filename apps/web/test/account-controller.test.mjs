@@ -20,6 +20,22 @@ const state = (id = "alice", context = "a") => ({
   contextId: context.repeat(64),
   expiresAt: Date.now() + 86400000,
 });
+const accountBootstrap = (overrides = {}) => ({
+  authProtocolVersion: 3,
+  playProtocolVersion: 3,
+  phase: "coexistence",
+  guestPlayEnabled: true,
+  accountPlayEnabled: true,
+  accountServicesAvailable: true,
+  maintenance: false,
+  ...overrides,
+});
+const guestBootstrap = (overrides = {}) => accountBootstrap({
+  phase: "guest_only",
+  accountPlayEnabled: false,
+  accountServicesAvailable: false,
+  ...overrides,
+});
 const setup = () => {
   let session = { authenticated: false },
     offline = false;
@@ -34,7 +50,7 @@ const setup = () => {
     calls.push([url, init]);
     if (offline) throw new Error("offline");
     if (url.endsWith("/bootstrap"))
-      return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      return Response.json(accountBootstrap());
     if (url.endsWith("/logout")) session = { authenticated: false };
     if (url.endsWith("/login"))
       session = state(JSON.parse(init.body).username, "b");
@@ -62,7 +78,7 @@ const setup = () => {
 test("authentication does not hydrate a guest identity and mutations carry only server context", async () => {
   const fixture = setup();
   await fixture.client.start();
-  assert.equal(fixture.client.canPlay(), false);
+  assert.equal(fixture.client.canPlay(), true);
   await fixture.client.act("login", {
     username: "alice",
     password: "example password",
@@ -76,7 +92,7 @@ test("authentication does not hydrate a guest identity and mutations carry only 
     fixture.calls.at(-1)[1].headers["X-Righelt-Session"],
     "b".repeat(64),
   );
-  assert.equal(fixture.calls.at(-1)[1].headers["X-Righelt-Auth-Version"], "2");
+  assert.equal(fixture.calls.at(-1)[1].headers["X-Righelt-Auth-Version"], "3");
   fixture.client.destroy();
 });
 test("A to B to A retires each generation; delayed response bodies cannot restore authority", async () => {
@@ -137,7 +153,8 @@ test("cross-tab account notification retires local authority before asynchronous
 test("missing auth negotiation fails closed while explicitly disabled mode remains compatible", async () => {
   for (const [body, expected] of [
     [{ protocolVersion: 2 }, false],
-    [{ authProtocolVersion: 2, accountsRequired: false }, true],
+    [{ ...accountBootstrap(), authProtocolVersion: 2, playProtocolVersion: 2 }, false],
+    [guestBootstrap(), true],
   ]) {
     const client = createAccountController({
       fetcher: async () => Response.json(body),
@@ -193,10 +210,7 @@ test("denied browser storage cannot suppress logout or restore authority while o
     fetcher: async (url) => {
       if (offline) throw new Error("offline");
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url.endsWith("/logout")) {
         logoutCalls++;
         return Response.json({ authenticated: false });
@@ -230,10 +244,7 @@ test("credential transition waits for cookie-renewing game response headers", as
     fetcher: async (url, init) => {
       calls.push(url);
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url === "/game") {
         started();
         await headers;
@@ -277,10 +288,7 @@ test("logout cancels a credential transition queued behind a prior renewal", asy
     fetcher: async (url) => {
       calls.push(url);
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url === "/game") {
         started();
         await headers;
@@ -304,7 +312,7 @@ test("logout cancels a credential transition queued behind a prior renewal", asy
   release();
   await Promise.all([game, rejected, logout]);
   assert.equal(calls.includes("/api/auth/login"), false);
-  assert.equal(client.canPlay(), false);
+  assert.equal(client.canPlay(), true);
   client.destroy();
 });
 
@@ -320,10 +328,7 @@ test("old socket revocation during password commit does not abort the replacemen
     document: null,
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url.endsWith("/password")) {
         started();
         return pending;
@@ -380,7 +385,7 @@ test("BroadcastChannel retires sibling authority during offline logout with stor
   const fetcher = async (url) => {
     if (offline) throw Error("offline");
     if (url.endsWith("/bootstrap"))
-      return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      return Response.json(accountBootstrap());
     if (url.endsWith("/logout")) session = { authenticated: false };
     return Response.json(session);
   };
@@ -431,10 +436,7 @@ test("failed credential reconciliation retires deferred revoked authority", asyn
     document: null,
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url.endsWith("/password")) {
         started();
         return pending;
@@ -468,10 +470,7 @@ test("delayed game error body defers authority loss until password response sett
     document: null,
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url === "/game") return { json: () => body };
       if (url.endsWith("/password")) {
         enteredPassword();
@@ -507,10 +506,7 @@ test("expiry reached during credential work reconciles after that work finishes"
     document: null,
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url.endsWith("/password")) {
         started();
         return pending;
@@ -544,10 +540,7 @@ test("online event drains an unfinished offline logout before retrying revocatio
     document: null,
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (offline) {
         started();
         return new Promise((resolve, reject) => (rejectOffline = reject));
@@ -574,7 +567,7 @@ test("online event drains an unfinished offline logout before retrying revocatio
   assert.equal(logoutCalls, 1);
   assert.equal(reads, 2);
   assert.equal(client.snapshot().pendingLogout, false);
-  assert.equal(client.canPlay(), false);
+  assert.equal(client.canPlay(), true);
   client.destroy();
 });
 
@@ -603,10 +596,7 @@ test("pending logout retries early online failure with capped backoff and cancel
     },
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       requests++;
       if (failing) throw new TypeError("network not ready");
       if (url.endsWith("/logout")) session = { authenticated: false };
@@ -642,7 +632,7 @@ test("pending logout retries early online failure with capped backoff and cancel
   failing = false;
   await tick();
   assert.equal(client.snapshot().pendingLogout, false);
-  assert.equal(client.canPlay(), false);
+  assert.equal(client.canPlay(), true);
   assert.equal(timers.size, 0);
   failing = true;
   await client.logout();
@@ -671,7 +661,7 @@ for (const stalledStep of ["session", "logout", "logout-body"]) {
       logoutTimers: timers(deadlines), retryTimers: timers(retries),
       fetcher: async (url, init) => {
         if (url.endsWith("/bootstrap"))
-          return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+          return Response.json(accountBootstrap());
         if (stall && url.endsWith(stalledStep === "session" ? "/session" : "/logout")) {
           stalledSignal = init.signal;
           // Also prove that a transport which settles late cannot complete an
@@ -714,7 +704,7 @@ for (const stalledStep of ["session", "logout", "logout-body"]) {
       await settle();
       assert.equal(logouts, 1);
       assert.equal(client.snapshot().pendingLogout, false);
-      assert.equal(client.canPlay(), false);
+      assert.equal(client.canPlay(), true);
       assert.equal(store.getItem(LOGOUT_PENDING_KEY), null);
       assert.equal(deadlines.size, 0);
       assert.equal(retries.size, 0);
@@ -742,10 +732,7 @@ test("same-session settings serialize through response body without retiring the
     document: null,
     fetcher: async (url, init) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url === "/api/account") {
         starts++;
         const patch = JSON.parse(init.body);
@@ -793,10 +780,7 @@ test("late hydration and activity metadata cannot replace newer account settings
       document: null,
       fetcher: async (url) => {
         if (url.endsWith("/bootstrap"))
-          return Response.json({
-            authProtocolVersion: 2,
-            accountsRequired: true,
-          });
+          return Response.json(accountBootstrap());
         if (url === "/api/account") {
           session = {
             ...session,
@@ -841,10 +825,7 @@ test("an older same-context session read cannot shorten a renewed session expiry
     document: null,
     fetcher: async (url) => {
       if (url.endsWith("/bootstrap"))
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       if (url === "/api/account") {
         session = { ...session, expiresAt: session.expiresAt + 50000 };
         return Response.json(session);
@@ -889,10 +870,7 @@ test("hung startup is bounded, aborted, and late bootstrap cannot overwrite a su
           firstSignal = init.signal;
           return held;
         }
-        return Response.json({
-          authProtocolVersion: 2,
-          accountsRequired: true,
-        });
+        return Response.json(accountBootstrap());
       }
       return Response.json(state());
     },
@@ -908,7 +886,7 @@ test("hung startup is bounded, aborted, and late bootstrap cannot overwrite a su
   assert.equal(client.snapshot().ready, false);
   await client.start();
   const accepted = client.snapshot();
-  release(Response.json({ authProtocolVersion: 2, accountsRequired: false }));
+  release(Response.json(guestBootstrap()));
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(client.snapshot().enabled, true);
   assert.equal(client.snapshot().generation, accepted.generation);
@@ -934,15 +912,54 @@ test("only the initiating local credential operation owns its session transition
   } finally { fixture.client.destroy(); }
 });
 
-test('required but unavailable accounts hydrate public browsing without restoring guest play',async()=>{
+test('credential outage retains explicit logout and then permits independent guest play',async()=>{
+ let authenticated=true;
  const calls=[];
  const controller=createAccountController({storage:storage(),eventTarget:new EventTarget(),fetcher:async route=>{
-  calls.push(route);assert.equal(route,'/api/shell/bootstrap');return Response.json({authProtocolVersion:2,accountsRequired:true,accountsAvailable:false,maintenance:true});
+  calls.push(route);
+  if(route==='/api/shell/bootstrap')return Response.json(accountBootstrap({accountServicesAvailable:false}));
+  if(route==='/api/auth/logout')authenticated=false;
+  return Response.json(authenticated?state():{authenticated:false});
  }});
- try{await controller.start();assert.equal(controller.snapshot().ready,true);assert.equal(controller.snapshot().enabled,true);assert.equal(controller.snapshot().available,false);assert.equal(controller.canPlay(),false);await controller.hydrate();assert.equal(calls.length,1);}finally{controller.destroy();}
+ try{
+  await controller.start();
+  assert.equal(controller.snapshot().session.authenticated,true);
+  assert.equal(controller.snapshot().available,false);
+  assert.equal(controller.canPlay(),false);
+  await controller.logout();
+  assert.equal(controller.snapshot().session.authenticated,false);
+  assert.equal(controller.canPlay(),true);
+  assert.ok(calls.includes('/api/auth/logout'));
+ }finally{controller.destroy();}
+});
+test('rollback retains account authority until explicit logout and never replays it as guest',async()=>{
+ let authenticated=true;
+ const calls=[];
+ const controller=createAccountController({storage:storage(),eventTarget:new EventTarget(),fetcher:async(route,init={})=>{
+  calls.push([route,init]);
+  if(route==='/api/shell/bootstrap')return Response.json(accountBootstrap({accountPlayEnabled:false,accountServicesAvailable:false}));
+  if(route==='/api/auth/logout')authenticated=false;
+  return route==='/account-game' || route==='/guest-game' ? Response.json({ok:true}) : Response.json(authenticated?state():{authenticated:false});
+ }});
+ try{
+  await controller.start();
+  assert.equal(controller.snapshot().session.authenticated,true);
+  assert.equal(controller.snapshot().mode,'account');
+  assert.equal(controller.canPlay(),false);
+  await controller.fetch('/account-game');
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Auth-Version'],'3');
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Session'],'a'.repeat(64));
+  await controller.logout();
+  assert.equal(controller.snapshot().session.authenticated,false);
+  assert.equal(controller.snapshot().mode,'guest');
+  assert.equal(controller.canPlay(),true);
+  await controller.fetch('/guest-game');
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Auth-Version'],undefined);
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Session'],undefined);
+ }finally{controller.destroy();}
 });
 test('maintenance keeps an authenticated session but denies play',async()=>{
- const controller=createAccountController({storage:storage(),eventTarget:new EventTarget(),fetcher:async route=>Response.json(route==='/api/shell/bootstrap'?{authProtocolVersion:2,accountsRequired:true,accountsAvailable:true,maintenance:true}:state())});
+ const controller=createAccountController({storage:storage(),eventTarget:new EventTarget(),fetcher:async route=>Response.json(route==='/api/shell/bootstrap'?accountBootstrap({maintenance:true}):state())});
  try{await controller.start();assert.equal(controller.snapshot().session.authenticated,true);assert.equal(controller.canPlay(),false);}finally{controller.destroy();}
 });
 
@@ -952,7 +969,7 @@ test("startup is not ready until the cookie session has been hydrated", async ()
   const waiting = new Promise(resolve => { entered = resolve; });
   const held = new Promise(resolve => { release = resolve; });
   const controller = createAccountController({ storage: storage(), eventTarget: new EventTarget(), fetcher: async route => {
-    if (route === "/api/shell/bootstrap") return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+    if (route === "/api/shell/bootstrap") return Response.json(accountBootstrap());
     entered();
     await held;
     return Response.json(state());
@@ -976,7 +993,7 @@ test("username lookup is a protected read and does not acquire the cookie lock o
   const client = createAccountController({ storage: storage(), eventTarget: null, document: null,
     locks: { request: async (_, __, work) => { locks++; return work(); } },
     fetcher: async (url, init) => {
-      if (url.endsWith("bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("username")) { lookupInit = init; return held; }
       return Response.json(state());
     },
@@ -1006,7 +1023,7 @@ test("username lookup deadline includes a hanging response body and aborts late 
   const client = createAccountController({ storage: storage(), eventTarget: null, document: null,
     bootstrapTimers: { setTimeout(fn, delay) { assert.equal(delay, 5000); deadline = fn; return 1; }, clearTimeout() {} },
     fetcher: async (url, init) => {
-      if (url.endsWith("bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("username")) { signal = init.signal; return { ok: true, json: () => held }; }
       return Response.json({ authenticated: false });
     },
@@ -1028,7 +1045,7 @@ test("account retirement fences a delayed username lookup", async () => {
   let release;
   const held = new Promise(resolve => { release = resolve; });
   const client = createAccountController({ storage: storage(), eventTarget: null, document: null,
-    fetcher: async url => url.endsWith("bootstrap") ? Response.json({ authProtocolVersion: 2, accountsRequired: true }) : url.endsWith("username") ? held : Response.json(state()),
+    fetcher: async url => url.endsWith("bootstrap") ? Response.json(accountBootstrap()) : url.endsWith("username") ? held : Response.json(state()),
   });
   try {
     await client.start();

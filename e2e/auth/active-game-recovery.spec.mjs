@@ -3,6 +3,7 @@ import {AUTH_CONTROL_ORIGIN} from './fixture.mjs';
 import {switchGamePanel} from '../support/app.mjs';
 import {readProjectedGame} from '../support/computer-projection.mjs';
 import {isOperationRequest} from '../support/shared-request.mjs';
+import {openPlaySignIn} from './helpers.mjs';
 
 const projected=(page,id)=>page.evaluate(readProjectedGame,{id});
 
@@ -20,12 +21,13 @@ test('active account game restores socket authority after a mid-game transport i
  });
  try{
   await page.goto('/');
-  await page.getByRole('button',{name:'Play both sides',exact:true}).click();
+  await openPlaySignIn(page);
   const account=page.getByTestId('account-dialog'),username=`Recovery_${Date.now().toString(36)}`;
   await account.getByRole('button',{name:'Create account',exact:true}).click();
   await account.getByLabel('Username',{exact:true}).fill(username);
   await account.getByLabel('Password',{exact:true}).fill('An account recovery password 482');
   await account.getByRole('button',{name:'Create account & continue',exact:true}).click();
+  await page.getByRole('button',{name:'Play both sides',exact:true}).click();
   await expect(page.getByTestId('game-shell')).toBeVisible();
   await switchGamePanel(page,'board');
   const accountEntry=page.getByRole('button',{name:'Account',exact:true});

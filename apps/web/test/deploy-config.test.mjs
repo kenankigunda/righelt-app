@@ -56,6 +56,19 @@ test("automatic deployment accepts only successful push CI runs on main", () => 
   assert.doesNotMatch(source, /workflows: \["Nightly validation"\]/);
 });
 
+test("account preparation closes play, deploys, provisions, and verifies without launching coexistence", () => {
+  const source = readFileSync(new URL("../../../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  const close = source.indexOf("name: Close global play before account preparation");
+  const deploy = source.indexOf("name: Deploy private authentication services and API");
+  const provision = source.indexOf("name: Provision private account services while guest-only");
+  const verify = source.indexOf("name: Verify account preparation remains closed");
+  assert.ok(close > 0 && close < deploy);
+  assert.ok(deploy < provision && provision < verify);
+  assert.match(source, /account-cutover\.mjs pause --remote/);
+  assert.match(source, /account-cutover\.mjs provision --remote/);
+  assert.doesNotMatch(source, /account-cutover\.mjs (?:launch|reopen) --remote/);
+});
+
 test("client build stamping accepts one exact commit and fails closed otherwise", () => {
   const source = 'globalThis.__righeltClientBuild = "unavailable"; // RIGHELT_CLIENT_BUILD';
   const sha = "a".repeat(40);

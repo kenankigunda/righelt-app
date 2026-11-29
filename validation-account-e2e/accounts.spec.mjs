@@ -12,6 +12,7 @@ import {proveLegacyMutationDenied} from '../scripts/validation/legacy-account-pr
 import {request as accountRequest,proveResultsRematch} from '../scripts/validation/results-proof.mjs';
 import {proveComputerPlay} from '../scripts/validation/computer-proof.mjs';
 import {FRESH_ACCOUNT_WORKFLOW,RETAINED_ACCOUNT_WORKFLOW,COMPUTER_ACCOUNT_WORKFLOW} from '../scripts/validation/account-evidence.mjs';
+import {AUTH_PROTOCOL_VERSION,AUTH_REQUEST_HEADER,AUTH_PROTOCOL_HEADER} from '../packages/shared-types/src/auth-policy.js';
 
 const root=process.env.RIGHELT_VALIDATION_TARGET_ROOT||process.cwd();
 const capabilities=await candidateCapabilities(root);
@@ -137,7 +138,7 @@ async function gamePayload(page){return page.evaluate(async(protocol)=>{
   const id=decodeURIComponent(location.hash.match(/^#\/game\/([^?]+)/)[1]);
   const r=await fetch(`/api/shell/games/${encodeURIComponent(id)}`,{headers:{'X-Righelt-Auth-Version':protocol,'X-Righelt-Session':s.contextId}});
   if(!r.ok)throw Error(`Game: ${r.status}`);return (await r.json()).game;
-},capabilities.simplifiedAccounts?'2':'1');}
+},String(AUTH_PROTOCOL_VERSION));}
 async function registerStandalone(page,username){
   await page.goto('/');await openSignedOutAccount(page);
   await dialog(page).getByRole('button',{name:'Create account',exact:true}).click();
@@ -155,9 +156,16 @@ test.beforeAll(async({browser},info)=>{
   if(!capabilities.cutover)return;
   const context=await browser.newContext(options(info));
   try{
-    const page=await context.newPage();await page.goto('/');
-    if(!(await context.request.get('https://127.0.0.1:9988/api/profiles/validation_canary')).ok())await registerStandalone(page,'validation_canary');
-    expect((await fetch('http://127.0.0.1:10088/activate-cutover',{method:'POST'})).status).toBe(200);
+    expect((await fetch('http://127.0.0.1:10088/provision-accounts',{method:'POST'})).status).toBe(200);
+    if(!(await context.request.get('https://127.0.0.1:9988/api/profiles/validation_canary')).ok()){
+      const registered=await context.request.post('https://127.0.0.1:9988/api/auth/register',{
+        headers:{Origin:'https://127.0.0.1:9988',[AUTH_REQUEST_HEADER]:'1',[AUTH_PROTOCOL_HEADER]:String(AUTH_PROTOCOL_VERSION)},
+        data:{username:'validation_canary',password},
+      });
+      expect(registered.status()).toBe(200);
+    }
+    expect((await fetch('http://127.0.0.1:10088/prepare-canary',{method:'POST'})).status).toBe(200);
+    expect((await fetch('http://127.0.0.1:10088/launch-coexistence',{method:'POST'})).status).toBe(200);
     expect((await fetch('http://127.0.0.1:10088/maintenance-off',{method:'POST'})).status).toBe(200);
   }finally{await context.close();}
 });
@@ -314,9 +322,9 @@ test(FRESH_ACCOUNT_WORKFLOW,async({page,browser},info)=>{
     const oldGame=await gamePayload(page);
     assertHistoryPreserved(oldGame,legacy.history);
     expect(oldGame.ownershipMode).toBe('legacy_guest');expect(oldGame.myRoles).toEqual([]);expect(oldGame.canRecordMove).toBe(false);
-    const denied=await accountRequest(page, `/api/shell/games/${encodeURIComponent(oldGame.id)}/join`, {mode:'player'}, capabilities.simplifiedAccounts?'2':'1');
+    const denied=await accountRequest(page, `/api/shell/games/${encodeURIComponent(oldGame.id)}/join`, {mode:'player'}, String(AUTH_PROTOCOL_VERSION));
     expect(denied.status).toBeGreaterThanOrEqual(400);expect(denied.body.error).toBe('legacy_read_only');
-    await proveLegacyMutationDenied({browser,legacy,oldGame,authProtocol:capabilities.simplifiedAccounts?2:1});
+    await proveLegacyMutationDenied({browser,legacy,oldGame,authProtocol:AUTH_PROTOCOL_VERSION});
     expect(await count(page)).toBe(legacy.count);
     if(capabilities.movePreview){
       const help=page.locator('[data-zone="game-help"]');
@@ -339,7 +347,7 @@ test(FRESH_ACCOUNT_WORKFLOW,async({page,browser},info)=>{
   }
   if(process.env.RIGHELT_CONTINUITY_FILE){
     // A real self-play game keeps the retained account authorized on either turn.
-    const retained=await accountRequest(page, '/api/shell/games', {selfPlayMode:true}, capabilities.simplifiedAccounts?'2':'1');
+    const retained=await accountRequest(page, '/api/shell/games', {selfPlayMode:true}, String(AUTH_PROTOCOL_VERSION));
     expect(retained.status, 'Retained fixture creation').toBe(200);
     const retainedGame=retained.body.game;
     expect(retainedGame.myRoles.slice().sort()).toEqual(['Player 1','Player 2']);

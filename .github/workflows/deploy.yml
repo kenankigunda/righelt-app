@@ -120,6 +120,14 @@ jobs:
         run: |
           pnpm --dir apps/api exec wrangler d1 migrations apply "${CLOUDFLARE_D1_DB_NAME:-DB}" --config wrangler.toml --remote
 
+      - name: Close global play before account preparation
+        if: inputs.prepare_accounts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DB_NAME: ${{ vars.CLOUDFLARE_D1_DB_NAME || 'DB' }}
+        run: node scripts/account-cutover.mjs pause --remote
+
       - name: Deploy private authentication services and API
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -166,6 +174,14 @@ jobs:
           }
           EOF
           pnpm --dir apps/web exec wrangler pages deploy . --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch main
+
+      - name: Provision private account services while guest-only
+        if: inputs.prepare_accounts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DB_NAME: ${{ vars.CLOUDFLARE_D1_DB_NAME || 'DB' }}
+        run: node scripts/account-cutover.mjs provision --remote
 
       - name: Verify public Pages and private API boundaries
         env:

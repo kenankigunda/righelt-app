@@ -77,7 +77,7 @@ for (const creatorSide of [undefined, "p1", "p2"]) test(`friend creation assigns
 for (const creatorSide of [null, "P2", "invalid", 2]) test(`game creation rejects invalid side ${creatorSide}`, async () => {
   const response = await handleLiveGameRequest(new Request("https://example.test/api/shell/games",{
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identityId:"me",creatorSide})
-  }), {DB:createFakeD1(), GAME_ROOMS:{idFromName:name=>name,get:()=>{throw new Error("invalid side reached game creation");}}});
+  }), {DB:createFakeD1(), ACCOUNT_POLICY:{activated_at:null,maintenance:0,canary_account_id:null,policy_version:3,phase:'guest_only',guest_play_enabled:1,account_play_enabled:0,account_services_available:0,account_launched_at:null,guest_disabled_at:null}, GAME_ROOMS:{idFromName:name=>name,get:()=>{throw new Error("invalid side reached game creation");}}});
   assert.equal(response.status,400);
   assert.equal(response.body.error,"invalid_creator_side");
 });

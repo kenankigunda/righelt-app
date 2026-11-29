@@ -1,4 +1,4 @@
-import { withCutoverPolicy, maintenanceAllowed, type CutoverEnv } from './account-cutover';
+import { withCutoverPolicy, maintenanceAllowed, playPolicySnapshot, accountServicesAvailable, type CutoverEnv } from './account-cutover';
 import { enrichAccountNames } from './account-profiles';
 import type { AuthDatabase } from './auth-db';
 import { AUTH_PROTOCOL_VERSION } from '../../shared-types/src/auth-policy.js';
@@ -54,28 +54,7 @@ const parseJsonBody = async (request: Request): Promise<Record<string, unknown>>
   }
 };
 
-type CompletionPolicy = {
-  version: 2;
-  phase: 'guest_only' | 'account_only';
-  guestPlayEnabled: boolean;
-  accountPlayEnabled: boolean;
-  accountServicesAvailable: boolean;
-  maintenance: boolean;
-};
-const completionPolicySnapshot = (env: ApiEnv): CompletionPolicy => {
-  const maintenance = env.ACCOUNT_POLICY?.maintenance === 1;
-  const accountServicesAvailable = env.AUTH_ENABLED === 'true';
-  const phase = env.ACCOUNT_POLICY?.activated_at != null || accountServicesAvailable ? 'account_only' : 'guest_only';
-  return {
-    version: 2,
-    phase,
-    guestPlayEnabled: phase === 'guest_only' && !maintenance,
-    accountPlayEnabled: phase === 'account_only' && accountServicesAvailable && !maintenance,
-    accountServicesAvailable,
-    maintenance,
-  };
-};
-
+type CompletionPolicy = ReturnType<typeof playPolicySnapshot>;
 const handleApiRequestInternal = async (request: Request, env: ApiEnv, onPolicy: (policy: CompletionPolicy) => void): Promise<Response> => {
   // Diagnostics remain usable during storage-reset, auth and policy failures.
   // This separate path never reads identity or gameplay state.
@@ -83,8 +62,13 @@ const handleApiRequestInternal = async (request: Request, env: ApiEnv, onPolicy:
   if (diagnostics) return diagnostics;
   assertStorageGeneration(request, env);
   env = await withCutoverPolicy(env);
-  onPolicy(completionPolicySnapshot(env));
+  onPolicy(playPolicySnapshot(env));
   const url = new URL(request.url);
+  const accountEndpoint = url.pathname.startsWith('/api/auth/') || url.pathname === '/api/account';
+  const outageSafeAccountEndpoint = request.method === 'GET' && url.pathname === '/api/auth/session'
+    || request.method === 'POST' && url.pathname === '/api/auth/logout';
+  if (accountEndpoint && !accountServicesAvailable(env) && !outageSafeAccountEndpoint)
+    return authErrorResponse(new AuthProblem('account_service_unavailable',503));
   const authResponse = await handleAuthRequest(request, env as unknown as AuthEnv);
   if (authResponse) {
     if (authActive(env)) { try { await deliverRevocations(env as unknown as Parameters<typeof deliverRevocations>[0]); } catch {} }
@@ -104,7 +88,7 @@ const handleApiRequestInternal = async (request: Request, env: ApiEnv, onPolicy:
       // policy records here without decoding its potentially multi-MB response.
       try {
         env = await withCutoverPolicy(env);
-        onPolicy(completionPolicySnapshot(env));
+        onPolicy(playPolicySnapshot(env));
         if (initialPolicy !== JSON.stringify([env.AUTH_ENABLED, env.AUTH_REQUIRED, env.ACCOUNT_POLICY])) throw new AuthProblem("temporarily_unavailable", 503);
         const authority = authActive(env) ? await readGameAuthority(request, env) : null;
         if (initialAuthority && (!authority || authority.contextId !== initialAuthority.contextId)) throw new AuthProblem("session_changed", 409);
@@ -118,20 +102,20 @@ const handleApiRequestInternal = async (request: Request, env: ApiEnv, onPolicy:
       } catch (error) {
         if (response.headers.get("X-Righelt-Command-Outcome") === "accepted") {
           const failureCode = error instanceof AuthProblem ? error.code : "temporarily_unavailable";
-          try { console.error(JSON.stringify({ event:"outer_failure_after_room_commit", requestId:request.headers.get("X-Righelt-Request-Id"), commandId:response.headers.get("X-Righelt-Command-Id"), roomEventSeq:Number(response.headers.get("X-Righelt-Room-Event-Seq")), gameplayRevision:Number(response.headers.get("X-Righelt-Room-Gameplay-Revision")), failureCode, playPolicy:completionPolicySnapshot(env) })); } catch {}
+          try { console.error(JSON.stringify({ event:"outer_failure_after_room_commit", requestId:request.headers.get("X-Righelt-Request-Id"), commandId:response.headers.get("X-Righelt-Command-Id"), roomEventSeq:Number(response.headers.get("X-Righelt-Room-Event-Seq")), gameplayRevision:Number(response.headers.get("X-Righelt-Room-Gameplay-Revision")), failureCode, playPolicy:playPolicySnapshot(env) })); } catch {}
         }
         await response.body?.cancel().catch(() => {});
         throw error;
       }
     }
-    if (authActive(env)) liveResponse.body = await enrichAccountNames(liveResponse.body, env.DB as unknown as AuthDatabase);
     env = await withCutoverPolicy(env);
-    onPolicy(completionPolicySnapshot(env));
+    onPolicy(playPolicySnapshot(env));
     const authority = authActive(env) ? await readGameAuthority(request, env) : null;
+    if (authority) liveResponse.body = await enrichAccountNames(liveResponse.body, env.DB as unknown as AuthDatabase);
     if (initialAuthority && (!authority || authority.contextId !== initialAuthority.contextId)) throw new AuthProblem("session_changed", 409);
     const accountGame = (liveResponse.body.game as { ownershipMode?: string } | undefined)?.ownershipMode === "account_v1";
-    const body = authActive(env) || accountGame ? sanitizeGameResponse(liveResponse.body, authority, !maintenanceAllowed(env,authority?.accountId)) : liveResponse.body;
-    if (authActive(env)) body.authProtocolVersion = AUTH_PROTOCOL_VERSION;
+    const body = accountGame ? sanitizeGameResponse(liveResponse.body, authority, !maintenanceAllowed(env,authority?.accountId)) : liveResponse.body;
+    if (accountGame) body.authProtocolVersion = AUTH_PROTOCOL_VERSION;
     const response = json(request.headers.get(LIVE_HISTORY.requestHeader) === LIVE_HISTORY.requestValue ? compactHistoryResponse(body) : body, liveResponse.status, liveResponse.cacheControl);
     if (authActive(env) && request.method === 'POST' && response.status < 400) {
       const actor = await authenticatedActor(request, env as unknown as AuthEnv), token = readAuthCookie(request);
