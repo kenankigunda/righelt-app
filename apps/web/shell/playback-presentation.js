@@ -30,6 +30,7 @@ export function playbackTurnIndicator(view,state,{replay,step,identityId}={}) {
  const automatic=step?.frame?.recordedMove;
  if(view?.confirmedPlayback&&automatic)return selectedHistoryPresentation({...view,inHistoryMode:true,historyTurnIndex:null,inspectedDecision:automatic},{identityId})?.caption??{text:'Move unavailable'};
  if(replay?.playing)return selectedHistoryPresentation({...view,inHistoryMode:true,historyTurnIndex:null,inspectedDecision:replay.recordedMove},{identityId})?.caption??{text:'Replay'};
+ if(!view?.inHistoryMode&&view?.gameplayMutationsBlocked&&(view?.recovering||view?.syncStatus==='confirming'||view?.confirmationOverdue))return {text:'Confirming your move',side:null};
  return selectedHistoryPresentation(view,{identityId})?.caption??boardTurnCaption(view,state,{identityId});
 }
 export const contextReplayAvailable=({descriptor,followWorking,playbackPlaying,replayPending,replayPlaying,canReplay})=>

@@ -114,6 +114,8 @@ import { SYNC_TIMING } from "../generated/packages/shared-types/src/sync-protoco
 import { latestRequestEvidence } from "./request-evidence.js";
 import { issueDiagnostics } from "./issue-diagnostics.js";
 import { createRecoveryTelemetry } from './recovery-telemetry.js';
+import { createGameplayDiagnostics } from './gameplay-diagnostics.js';
+import { boardGameplayActions } from './gameplay-presentation.js';
 import { renderDiagnosticDisclosure, handleDiagnosticAction, isDiagnosticOpen, closeDiagnostic } from "./diagnostic-disclosure.js";
 import { patchSectionContent } from "./dom-patch.js";
 import { SWIPE_EASING_CSS } from './navigation-motion.js';
@@ -1834,6 +1836,10 @@ let inspectedLegal = { key: null, actions: [] };
 const renderDebugContent = () => {
   const gameId = getCurrentViewedGameId();
   const game = gameId ? transport.getGameViewModel(gameId) : null;
+  const gameplayEvents = gameplayDiagnostics?.snapshot(gameId).slice(-50) ?? [];
+  const gameplayHtml = `<section class="panel debug-panel"><h2>Gameplay status</h2>
+    <p role="status">${escapeHtml(gameplayDiagnostics?.status(gameId) ?? 'No gameplay activity recorded on this page.')}</p>
+    <h3>Action trail</h3><ol class="debug-history">${gameplayEvents.map(event => `<li><span class="small">${escapeHtml(new Date(event.at).toISOString())}</span> · ${escapeHtml(event.type)}${event.blockReason ? ` · ${escapeHtml(event.blockReason)}` : ''}${event.status ? ` · HTTP ${escapeHtml(event.status)}` : ''}${event.commandId ? ` · ${escapeHtml(event.commandId)}` : ''}</li>`).join('')}</ol></section>`;
   const issuesHtml = `<section class="panel debug-panel"><h2>Recent issues</h2>
     <button class="secondary" data-action="clear-diagnostics">Clear diagnostics</button>
     ${issueDiagnostics.list().map(report => `<article class="recent-issue"><p class="small">${escapeHtml(new Date(report.startedAt).toISOString())} · ${escapeHtml(report.initial.operation ?? "Issue")} · ${report.resolvedAt ? "Resolved" : "Open"}</p>${renderDiagnosticDisclosure(report.id, "recent")}</article>`).join("")}</section>`;
@@ -1847,7 +1853,7 @@ const renderDebugContent = () => {
   return renderDecisionDebug({ game, identityId:transport.getIdentityId(), selection: boardRuntime?.getSelection?.() ?? null,
     legalActions: state.open.has('position') ? inspectedLegal.actions : null, status,
     diagnostics: { connection: wsStatus, lastEvent: wsLastEvent, sync: transport.getSyncMetrics(), pendingCommands: game?.pendingCommandCount, revision: game?.gameplayRevision, computer: game?.computer, runtime: { ...status, analysis: undefined } },
-    state: getDecisionDebugState(gameId), signedIn: account.snapshot().session.authenticated }) + issuesHtml;
+    state: getDecisionDebugState(gameId), signedIn: account.snapshot().session.authenticated }) + gameplayHtml + issuesHtml;
 };
 
 const renderFlyout = ({ title, variant, closeAction, body }) => `
@@ -3134,7 +3140,7 @@ const mountBoardForGame = (game) => {
   const historyMoveIndex = game.inHistoryMode ? (game.historyTurnIndex != null ? `turn:${game.historyTurnIndex}` : game.historyIndex) : null;
   const historySelectionAction = game.inHistoryMode && !capturing ? game.historySelectionAction ?? null : null;
   const overlayMode = game.inHistoryMode && !capturing ? historyPreview.overlay.mode : "interactive";
-  const effectiveLegalActions = Array.isArray(game.legalActions) && !game.inHistoryMode && !(capturing && scenarioCapture.mode === 'frozen') ? game.legalActions : [];
+  const effectiveLegalActions = boardGameplayActions(game, { frozen: capturing && scenarioCapture.mode === 'frozen' });
   const selectionHydrationGame = getSelectionHydrationGame(game);
   const scenarioSelectionHydration = resolvePendingScenarioHydration({
     game: selectionHydrationGame,
@@ -3999,10 +4005,26 @@ const syncScenarioCatalog = async () => {
   }
 };
 
-const makeAccountSyncStore = auth => createSyncStore({
+let gameplayDiagnostics = null;
+const makeAccountSyncStore = auth => {
+  gameplayDiagnostics = createGameplayDiagnostics({
+    recovery: createRecoveryTelemetry(),
+    verbose: ['1','true','yes','on','verbose'].includes(String(storage?.getItem?.('righelt.verboseClientLogs') ?? '').toLowerCase()),
+    policy: () => {
+      const current = account.snapshot();
+      return {
+        phase: current.enabled ? 'account_only' : 'guest_only',
+        guestPlayEnabled: !current.enabled,
+        accountPlayEnabled: current.enabled,
+        accountServicesAvailable: current.available,
+        maintenance: current.maintenance,
+      };
+    },
+  });
+  return createSyncStore({
   storage,
-  auth,
-  diagnostics: createRecoveryTelemetry(),
+  auth: { ...auth, enabled: Boolean(auth.session?.authenticated) },
+  diagnostics: gameplayDiagnostics,
   fetcher: account.fetch,
   onAuthLost: () => account.authorityLost(),
   onEvent: (payload, context = {}) => {
@@ -4046,7 +4068,8 @@ const makeAccountSyncStore = auth => createSyncStore({
       render({ animatePanels: false, includeBoard: false });
     }
   },
-});
+  });
+};
 let activeStorageGeneration = account.snapshot().storageGeneration;
 let syncStore = makeAccountSyncStore(account.snapshot());
 let transport = syncStore;

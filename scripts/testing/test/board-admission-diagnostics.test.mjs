@@ -72,7 +72,7 @@ test('transport admission instrumentation retains the diagnostic body and origin
  assert.ok(start>=0&&end>start);
  const original=source.slice(start,end);
  const instrumented=operation.after+original.slice(operation.before.length);
- const retainedBody='        reportRecoveryDiagnostic(gameId, \'admission_blocked\', { reason: \'sync_recovering\' });\n        throw Object.assign(new Error("sync_recovering"), { code: "sync_recovering" });\n      }\n';
+ const retainedBody='        reportRecoveryDiagnostic(gameId, \'admission_blocked\', { reason: \'sync_recovering\' });\n        reportGameplayDiagnostic({ type:\'gameplay_action_admission\', gameId, commandId:command.clientCommandId,\n          action:command.action, legal:true, admission:\'blocked\', result:\'blocked\', blockReason:\'sync_recovering\',\n          noRequestSent:true, pendingCount:optimistic.pendingCommands.length,\n          gameplayRevision:gameById.get(gameId)?.gameplayRevision,\n          recoveryEpisodeId:optimistic.recoveryEpisodeId, incidentId:optimistic.incidentId });\n        throw Object.assign(new Error("sync_recovering"), { code: "sync_recovering" });\n      }\n';
  assert.equal(original.slice(operation.before.length),retainedBody);
  assert.equal(instrumented.slice(operation.after.length),retainedBody);
  const run=(code,{positionOnly,computer,blocked})=>{
@@ -80,10 +80,13 @@ test('transport admission instrumentation retains the diagnostic body and origin
   const current={get positionOnly(){reads.push('position');return positionOnly;},
    get gameplayMutationsBlocked(){reads.push('human');return blocked;},
    get sharedMutationsBlocked(){reads.push('computer');return blocked;}};
-  const command={get computer(){reads.push('kind');return computer;}};
+  const command={get computer(){reads.push('kind');return computer;},clientCommandId:'v2:test',action:{type:'move'}};
   const reportRecoveryDiagnostic=(...args)=>reports.push(args);
+  const reportGameplayDiagnostic=(...args)=>reports.push(['gameplay',...args]);
+  const optimistic={pendingCommands:[],recoveryEpisodeId:null,incidentId:null};
+  const gameById=new Map([['test-game',{gameplayRevision:4}]]);
   let result;
-  try{result=new Function('current','command','reportRecoveryDiagnostic','gameId',recipe.prefix+code+'return "admitted";')(current,command,reportRecoveryDiagnostic,'test-game');}
+  try{result=new Function('current','command','reportRecoveryDiagnostic','reportGameplayDiagnostic','optimistic','gameById','gameId',recipe.prefix+code+'return "admitted";')(current,command,reportRecoveryDiagnostic,reportGameplayDiagnostic,optimistic,gameById,'test-game');}
   catch(error){result={message:error.message,code:error.code};}
   return {result,reads,reports};
  };
@@ -96,7 +99,7 @@ test('transport admission instrumentation retains the diagnostic body and origin
   }
   assert.deepEqual(run(instrumented,{positionOnly:true,computer:false,blocked:false}),{
    result:{message:'sync_recovering',code:'sync_recovering'},reads:['position'],
-   reports:[['test-game','admission_blocked',{reason:'sync_recovering'}]],
+   reports:[['test-game','admission_blocked',{reason:'sync_recovering'}],['gameplay',{type:'gameplay_action_admission',gameId:'test-game',commandId:'v2:test',action:{type:'move'},legal:true,admission:'blocked',result:'blocked',blockReason:'sync_recovering',noRequestSent:true,pendingCount:0,gameplayRevision:4,recoveryEpisodeId:null,incidentId:null}]],
   });
   assert.deepEqual(run(instrumented,{positionOnly:false,computer:false,blocked:true}).reads,['position','kind','human']);
   assert.deepEqual(run(instrumented,{positionOnly:false,computer:true,blocked:true}).reads,['position','kind','computer']);
@@ -318,7 +321,7 @@ test('error categories remain source-derived and changed output remains hash pro
  assert.throws(()=>transformBoardAdmissionModule(source,altered),/output hash mismatch/);
  const wrongOutput={...recipe,outputSha256:'0'.repeat(64)};assert.throws(()=>transformBoardAdmissionModule(source,wrongOutput),/output hash mismatch/);
  assert.equal(recipe.operations.filter(op=>op.after.includes('runtime-host-error')).length,1);assert.equal(recipe.operations.length,25);
- const unchanged={"/board-adapters/engine-board-adapter.js":"58ff05c0c831ee149183c9a9dfcd0832ca55da8f982e5f98134f31d91d0c6d8c","/shell/live-transport.js":"ba0c76850e2769f784ba8af7eb5be2adb8a17d5e39ff30d70d4a197cf53571de","/board/hosts/shell-host.js":"06e6e88f21e9103acf6a8e1add79e4ba6a983d0e434db9e168ea862ece6623e1","/shell/app.js":"58c061e87596e7800d74d83cf2b1b59d9057ed2adcd4f0acf5761362ef55a9ef"};
+ const unchanged={"/board-adapters/engine-board-adapter.js":"58ff05c0c831ee149183c9a9dfcd0832ca55da8f982e5f98134f31d91d0c6d8c","/shell/live-transport.js":"86525e10090714d6452d876d6231a3591fa266acaf5bc1f37d3bae8c54ede0f3","/board/hosts/shell-host.js":"06e6e88f21e9103acf6a8e1add79e4ba6a983d0e434db9e168ea862ece6623e1","/shell/app.js":"938df0a3809db235478eb80b7e347ac7d04bc4e3c933ff47b85cafae86aa83ef"};
  for(const [key,expected] of Object.entries(unchanged)){assert.equal(createHash('sha256').update(JSON.stringify(recipes[key])).digest('hex'),expected);}
 });
 

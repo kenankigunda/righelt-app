@@ -227,6 +227,69 @@ const buildAcknowledgedGame = (baseGame, action) => {
   };
 };
 
+test('account-capable shell settles an exact legacy guest receipt without replaying under another identity', async t => {
+  const game = { ...buildLiveGame(), ownershipMode: 'legacy_guest' };
+  const action = game.legalActions.find(candidate => candidate.type === 'move') ?? game.legalActions[0];
+  const command = {
+    protocolVersion: 2,
+    actionContractVersion: ACTION_CONTRACT_VERSION,
+    gameId: game.id,
+    identityId: 'id-a',
+    clientCommandId: 'v2:legacy-guest-lost-response',
+    submittedAt: Date.now() - 1_000,
+    kind: 'action',
+    payload: { action, notation: 'MOVE recovery' },
+    expectedState: clone(game.board.state),
+    expectedGameplayRevision: game.gameplayRevision,
+  };
+  command.fingerprint = await commandFingerprint(command);
+  const acknowledged = { ...buildAcknowledgedGame(game, action), ownershipMode: 'legacy_guest' };
+  const outcome = {
+    gameId: game.id,
+    identityId: command.identityId,
+    clientCommandId: command.clientCommandId,
+    fingerprint: command.fingerprint,
+    outcome: 'accepted',
+    reason: null,
+    eventSeq: 2,
+    gameplayRevision: acknowledged.gameplayRevision,
+  };
+  let retained = [command], reconcileReads = 0, replays = 0;
+  const storage = createMemoryStorage();
+  storage.setItem(IDENTITY_KEY, 'id-a');
+  const store = createActualTransportStore({
+    storage,
+    auth: { enabled: true, session: { authenticated: true, contextId: 'a'.repeat(64), account: { id: 'id-a' } } },
+    timing: { requestTimeoutMs: 100, recoveryPassMs: 250, confirmationBudgetMs: 500, retryDelaysMs: [10], retryJitter: 0 },
+    commandJournal: {
+      list: async () => clone(retained),
+      remove: async envelope => { retained = retained.filter(candidate => candidate.clientCommandId !== envelope.clientCommandId); },
+      close: async () => {},
+    },
+    fetcher: async (url, init = {}) => {
+      if (String(url).endsWith('/reconcile')) {
+        reconcileReads++;
+        const commands = JSON.parse(init.body).commands;
+        if (commands.length) assert.deepEqual(commands.map(candidate => candidate.clientCommandId), [command.clientCommandId]);
+        return Response.json({ protocolVersion: 2, gameId: game.id, eventSeq: 2, gameplayRevision: acknowledged.gameplayRevision, commandOutcomes: commands.length ? [outcome] : [], game: acknowledged });
+      }
+      if (String(url).endsWith('/apply')) { replays++; throw new Error('an accepted receipt must settle before replay'); }
+      return Response.json({ protocolVersion: 2, ok: true, game, eventSeq: 1 });
+    },
+  });
+  t.after(() => store.retire());
+  store.applyLiveGameUpdate({ game, eventSeq: 1 });
+
+  await store.reconcileGame(game.id);
+  for (let index = 0; retained.length && index < 20; index++) await tick();
+
+  assert.ok(reconcileReads >= 1);
+  assert.equal(replays, 0);
+  assert.deepEqual(retained, []);
+  assert.equal(store.getCommandOutcome(game.id, command.clientCommandId)?.outcome, 'accepted');
+  assert.equal(store.getGameViewModel(game.id).pendingCommandCount, 0);
+});
+
 const assertOptimisticParity = ({ optimisticView, authoritativeGame }) => {
   assert.deepEqual(optimisticView.currentSnapshot, authoritativeGame.currentSnapshot);
   assert.deepEqual(

@@ -100,7 +100,9 @@ test("idempotent replay keeps shared changes locked before its receipt arrives",
   assert.equal(handle.status,"pending");
   assert.equal(f.store.getGameViewModel(f.gameId).confirmationOverdue,false);
   assert.equal(f.store.getGameViewModel(f.gameId).sharedMutationsBlocked,true);
+  const requestsBeforeBlockedClick = applies;
   await assert.rejects(f.move(),/sync_recovering/);
+  assert.equal(applies, requestsBeforeBlockedClick, "a legal click blocked by recovery must not send another request");
   release();
   await until(()=>handle.status === "committed");
   assert.equal(f.store.getGameViewModel(f.gameId).sharedMutationsBlocked,false);

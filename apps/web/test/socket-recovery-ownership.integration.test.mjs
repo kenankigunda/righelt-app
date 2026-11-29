@@ -585,27 +585,39 @@ test('a joined current waiter rereads the journal when the first hydration owner
   assert.deepEqual(await f.journal.list(f.store.getIdentityId(), f.gameId), []);
 });
 
-for (const ineligible of ['signed-out session', 'legacy game in account mode']) {
-  test(`${ineligible} returns without journal work and does not claim hydration`, { timeout: 1000 }, async t => {
-    const f = await transportFixture(t), { game } = await f.current();
-    let lists = 0, writes = 0, sends = 0;
-    const auth = { enabled: true, session: { authenticated: ineligible !== 'signed-out session',
-      account: { id: f.store.getIdentityId() }, contextId: 'a'.repeat(64) } };
-    const transport = createLiveTransportStore({ auth,
-      commandJournal: { list: async () => { lists++; return []; }, admit: async () => { writes++; }, remove: async () => { writes++; } },
-      fetcher: async () => { sends++; throw new Error('ineligible hydration must not send'); },
-    });
-    t.after(() => transport.retire());
-    transport.applyLiveGameUpdate({ game: { ...game, ownershipMode: ineligible === 'signed-out session' ? 'account_v1' : 'legacy_guest' }, eventSeq: 1 });
-    await transport.finishSocketRecovery(game.id);
-    assert.equal(lists, 0); assert.equal(writes, 0); assert.equal(sends, 0);
-    // Becoming eligible must still perform the first real hydration pass.
-    auth.session.authenticated = true;
-    transport.applyLiveGameUpdate({ game: { ...game, ownershipMode: 'account_v1' }, eventSeq: 2 });
-    assert.equal(await transport.finishSocketRecovery(game.id), true);
-    assert.equal(lists, 1); assert.equal(writes, 0); assert.equal(sends, 0);
+test('a signed-out account game returns without journal work and does not claim hydration', { timeout: 1000 }, async t => {
+  const f = await transportFixture(t), { game } = await f.current();
+  let lists = 0, writes = 0, sends = 0;
+  const auth = { enabled: true, session: { authenticated: false,
+    account: { id: f.store.getIdentityId() }, contextId: 'a'.repeat(64) } };
+  const transport = createLiveTransportStore({ auth,
+    commandJournal: { list: async () => { lists++; return []; }, admit: async () => { writes++; }, remove: async () => { writes++; } },
+    fetcher: async () => { sends++; throw new Error('ineligible hydration must not send'); },
   });
-}
+  t.after(() => transport.retire());
+  transport.applyLiveGameUpdate({ game: { ...game, ownershipMode: 'account_v1' }, eventSeq: 1 });
+  assert.equal(await transport.finishSocketRecovery(game.id), false);
+  assert.equal(lists, 0); assert.equal(writes, 0); assert.equal(sends, 0);
+  // Becoming eligible must still perform the first real hydration pass.
+  auth.session.authenticated = true;
+  assert.equal(await transport.finishSocketRecovery(game.id), true);
+  assert.equal(lists, 1); assert.equal(writes, 0); assert.equal(sends, 0);
+});
+
+test('a legacy game opened in account mode inspects its isolated journal without acquiring write authority', { timeout: 1000 }, async t => {
+  const f = await transportFixture(t), { game } = await f.current();
+  let lists = 0, writes = 0, sends = 0;
+  const auth = { enabled: true, session: { authenticated: true,
+    account: { id: f.store.getIdentityId() }, contextId: 'a'.repeat(64) } };
+  const transport = createLiveTransportStore({ auth,
+    commandJournal: { list: async () => { lists++; return []; }, admit: async () => { writes++; }, remove: async () => { writes++; } },
+    fetcher: async () => { sends++; throw new Error('view-only legacy hydration must not send'); },
+  });
+  t.after(() => transport.retire());
+  transport.applyLiveGameUpdate({ game: { ...game, ownershipMode: 'legacy_guest' }, eventSeq: 1 });
+  assert.equal(await transport.finishSocketRecovery(game.id), true);
+  assert.equal(lists, 1); assert.equal(writes, 0); assert.equal(sends, 0);
+});
 
 test('account eligibility lost during a shared hydration pass prevents adoption for every waiter', { timeout: 1000 }, async t => {
   const f = await transportFixture(t), { game } = await f.current();

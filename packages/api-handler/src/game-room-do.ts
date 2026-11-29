@@ -125,13 +125,16 @@ const completedReviewPreview=(game:LiveGame)=>{
   return {gameId:game.id,gameplayRevision:game.gameplayRevision,turnIndex:last.turnIndex,outcomeStatus:game.board.state.outcome.status,actorSide:moves[0]?.actorSide??null,preview:{snapshot:clone(game.board.state),selection:null,overlay:{mode:'recorded-turn',presentationContext:'history',endpointRoles:[...endpointByPosition.values()],recordedActions,destroyedPieces},legalActions:[],selectedPieceId:null,selectedPieceMoves:[],selectedPieceMovePreviews:[],currentActionType:'pass',selectedPieceOverlayPhase:'actionPreviews'}};
 };
 
-const json = (body: unknown, status = 200) =>
+const json = (body: unknown, status = 200, extraHeaders: HeadersInit = {}) =>
   new Response(JSON.stringify(body), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       [ACTION_CONTRACT_HEADER]: String(ACTION_CONTRACT_VERSION),
       "cache-control": "no-store",
+      ...(body && typeof body === 'object' && typeof (body as {error?:unknown}).error === 'string'
+        ? {"X-Righelt-Failure-Code":String((body as {error:string}).error).slice(0,64)} : {}),
+      ...Object.fromEntries(new Headers(extraHeaders)),
     },
   });
 
@@ -1465,6 +1468,12 @@ export class GameRoomDO {
     return json({ ok: true, protocolVersion: 2, gameId: game.id, eventSeq: this.eventSeq, gameplayRevision: current.gameplayRevision, commandOutcomes,
       ...(!reconcile || body.knownSnapshotEventSeq !== this.eventSeq ? { game: withViewModel(current, String(body.identityId)) } : {}),
       ...(!reconcile ? { accepted: result.outcome === "accepted", clientCommandId: commands[0].clientCommandId, move, state: current.board.state, destroyedPieces: move?.destroyedPieces ?? [], removedPieces: [], ...(stored?.result ?? {}), duplicate: existingReceipt && result.outcome === "accepted", ...(result.outcome === "rejected" ? { validation: { ok: false, code: result.reason } } : {}) } : {}),
+    }, 200, {
+      "X-Righelt-Command-Id": commands.length === 1 ? commands[0].clientCommandId : "batch",
+      "X-Righelt-Command-Outcome": commands.every(command => outcomes.get(command.clientCommandId)?.outcome === "accepted") ? "accepted"
+        : commands.some(command => outcomes.get(command.clientCommandId)?.outcome === "rejected") ? "rejected" : "unknown",
+      "X-Righelt-Room-Event-Seq": String(this.eventSeq),
+      "X-Righelt-Room-Gameplay-Revision": String(current.gameplayRevision),
     });
   }
 
