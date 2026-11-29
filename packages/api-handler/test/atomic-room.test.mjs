@@ -51,6 +51,17 @@ test("I-02 lost commit response reloads durable state before retry and restart",
   assert.equal((await response.json()).duplicate, true);
   assert.equal(DB.getEvents("g").length, 0);
 });
+test("committed commands with non-ASCII IDs return their exact receipt and a safe diagnostic header", async () => {
+  const { call, move } = await harness();
+  const command = { ...move(), clientCommandId: "v2:☃\nreceipt" };
+  const response = await call("apply", command);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("X-Righelt-Command-Id"), "uri:v2%3A%E2%98%83%0Areceipt");
+  const body = await response.json();
+  assert.equal(body.accepted, true);
+  assert.equal(body.clientCommandId, command.clientCommandId);
+  assert.equal(body.commandOutcomes[0].clientCommandId, command.clientCommandId);
+});
 test("I-03 overlapping requests serialize and do not expose a candidate before persistence", async () => {
   const { DB, call, room } = await harness();
   const originalBatch = DB.batch;

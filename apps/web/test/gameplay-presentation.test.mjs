@@ -18,5 +18,14 @@ test('recovery keeps the board inspectable without action targets or turn guidan
     text:'Confirming your move',
     side:null,
   });
-  assert.deepEqual(boardGameplayActions({...recovering,gameplayMutationsBlocked:false,recovering:false}), [action]);
+  assert.deepEqual(boardGameplayActions({...recovering,gameplayMutationsBlocked:false,recovering:false,confirmationOverdue:false,syncStatus:'ready'}), [action]);
+});
+
+test('read-only players and viewers retain inspection targets outside recovery', () => {
+  const action = {type:'move',actorId:'blue',from:{row:1,col:1},to:{row:2,col:1}};
+  assert.deepEqual(boardGameplayActions({legalActions:[action],gameplayMutationsBlocked:true,inHistoryMode:false}), [action]);
+  for (const recoveryState of [
+    {recovering:true}, {confirmationOverdue:true}, {storageBlocked:true}, {unsavedCommand:true},
+    {upgradeRequired:true}, {connectionFailed:true}, {rulesChecking:true}, {syncStatus:'confirming'},
+  ]) assert.deepEqual(boardGameplayActions({legalActions:[action],gameplayMutationsBlocked:true,inHistoryMode:false,...recoveryState}), []);
 });

@@ -138,6 +138,12 @@ const json = (body: unknown, status = 200, extraHeaders: HeadersInit = {}) =>
     },
   });
 
+const diagnosticCommandIdHeader = (value: string): string | null => {
+  if (/^[\x20-\x7e]+$/.test(value)) return value;
+  try { return `uri:${encodeURIComponent(value)}`; }
+  catch { return null; }
+};
+
 type DurableObjectStateLike = {
   waitUntil?: (promise: Promise<unknown>) => void;
   blockConcurrencyWhile?: <T>(callback: () => Promise<T>) => Promise<T>;
@@ -394,7 +400,7 @@ export class GameRoomDO {
           const accountGame = (body.game as {ownershipMode?:string} | undefined)?.ownershipMode === "account_v1";
           const safe = authActive(this.env) || accountGame ? sanitizeGameResponse(body, this.requestAuthority, !authActive(this.env) || !maintenanceAllowed(this.env,this.requestAuthority?.accountId)) : body;
           if (authActive(this.env)) safe.authProtocolVersion = AUTH_PROTOCOL_VERSION;
-          return json(request.headers.get(LIVE_HISTORY.requestHeader) === LIVE_HISTORY.requestValue ? compactHistoryResponse(safe) : safe, response.status);
+          return json(request.headers.get(LIVE_HISTORY.requestHeader) === LIVE_HISTORY.requestValue ? compactHistoryResponse(safe) : safe, response.status, response.headers);
         } finally {
           this.requestAuthority = null;
         }
@@ -1465,11 +1471,12 @@ export class GameRoomDO {
     const result = commandOutcomes[0];
     const stored = !reconcile ? result as CommandReceipt & { result?: Record<string, unknown> } : null;
     const move = !reconcile ? current.moves.find((move) => move.clientCommandId === commands[0].clientCommandId) : undefined;
+    const diagnosticCommandId = commands.length === 1 ? diagnosticCommandIdHeader(commands[0].clientCommandId) : "batch";
     return json({ ok: true, protocolVersion: 2, gameId: game.id, eventSeq: this.eventSeq, gameplayRevision: current.gameplayRevision, commandOutcomes,
       ...(!reconcile || body.knownSnapshotEventSeq !== this.eventSeq ? { game: withViewModel(current, String(body.identityId)) } : {}),
       ...(!reconcile ? { accepted: result.outcome === "accepted", clientCommandId: commands[0].clientCommandId, move, state: current.board.state, destroyedPieces: move?.destroyedPieces ?? [], removedPieces: [], ...(stored?.result ?? {}), duplicate: existingReceipt && result.outcome === "accepted", ...(result.outcome === "rejected" ? { validation: { ok: false, code: result.reason } } : {}) } : {}),
     }, 200, {
-      "X-Righelt-Command-Id": commands.length === 1 ? commands[0].clientCommandId : "batch",
+      ...(diagnosticCommandId ? { "X-Righelt-Command-Id": diagnosticCommandId } : {}),
       "X-Righelt-Command-Outcome": commands.every(command => outcomes.get(command.clientCommandId)?.outcome === "accepted") ? "accepted"
         : commands.some(command => outcomes.get(command.clientCommandId)?.outcome === "rejected") ? "rejected" : "unknown",
       "X-Righelt-Room-Event-Seq": String(this.eventSeq),

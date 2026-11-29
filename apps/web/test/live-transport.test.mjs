@@ -290,6 +290,76 @@ test('account-capable shell settles an exact legacy guest receipt without replay
   assert.equal(store.getGameViewModel(game.id).pendingCommandCount, 0);
 });
 
+test('account journal waits for authoritative ownership before hydrating a cold-start command', async t => {
+  const contextId = 'a'.repeat(64);
+  const game = { ...buildLiveGame(), ownershipMode: 'account_v1' };
+  const action = game.legalActions.find(candidate => candidate.type === 'move') ?? game.legalActions[0];
+  const command = {
+    protocolVersion: 2,
+    actionContractVersion: ACTION_CONTRACT_VERSION,
+    gameId: game.id,
+    identityId: 'id-a',
+    authContextId: contextId,
+    clientCommandId: 'v2:account-cold-start-recovery',
+    submittedAt: Date.now() - 1_000,
+    kind: 'action',
+    payload: { action, notation: 'MOVE recovery' },
+    expectedState: clone(game.board.state),
+    expectedGameplayRevision: game.gameplayRevision,
+  };
+  command.fingerprint = await commandFingerprint(command);
+  const acknowledged = { ...buildAcknowledgedGame(game, action), ownershipMode: 'account_v1' };
+  const outcome = {
+    gameId: game.id,
+    identityId: command.identityId,
+    clientCommandId: command.clientCommandId,
+    fingerprint: command.fingerprint,
+    outcome: 'accepted',
+    reason: null,
+    eventSeq: 2,
+    gameplayRevision: acknowledged.gameplayRevision,
+  };
+  let retained = [command], reconcileReads = 0, replays = 0;
+  const journalReads = [];
+  const storage = createMemoryStorage();
+  storage.setItem(IDENTITY_KEY, 'id-a');
+  const store = createActualTransportStore({
+    storage,
+    auth: { enabled: true, session: { authenticated: true, contextId, account: { id: 'id-a' } } },
+    timing: { requestTimeoutMs: 100, recoveryPassMs: 250, confirmationBudgetMs: 500, retryDelaysMs: [10], retryJitter: 0 },
+    commandJournal: {
+      list: async (_identityId, gameId) => { journalReads.push(gameId ?? null); return clone(retained); },
+      remove: async envelope => { retained = retained.filter(candidate => candidate.clientCommandId !== envelope.clientCommandId); },
+      close: async () => {},
+    },
+    fetcher: async (url, init = {}) => {
+      const href = String(url);
+      if (href.endsWith('/reconcile')) {
+        reconcileReads++;
+        const commands = JSON.parse(init.body).commands;
+        return Response.json({ protocolVersion: 2, gameId: game.id, eventSeq: 2, gameplayRevision: acknowledged.gameplayRevision, commandOutcomes: commands.length ? [outcome] : [], game: acknowledged });
+      }
+      if (href.endsWith('/apply')) { replays++; throw new Error('an accepted receipt must settle before replay'); }
+      if (href.startsWith('/api/shell/games?')) return Response.json({ ok:true, section:'my', page:0, pageSize:6, totalGames:1, totalPages:1, games:[game] });
+      return Response.json({ protocolVersion: 2, ok: true, game, eventSeq: 1 });
+    },
+  });
+  t.after(() => store.retire());
+
+  await store.loadGamesPage({ section:'my' });
+  assert.deepEqual(journalReads, [null]);
+  assert.deepEqual(retained, [command]);
+
+  await store.loadGame(game.id, { openAsViewer:true });
+  for (let index = 0; retained.length && index < 20; index++) await tick();
+
+  assert.ok(journalReads.includes(game.id));
+  assert.ok(reconcileReads >= 1);
+  assert.equal(replays, 0);
+  assert.deepEqual(retained, []);
+  assert.equal(store.getCommandOutcome(game.id, command.clientCommandId)?.outcome, 'accepted');
+});
+
 const assertOptimisticParity = ({ optimisticView, authoritativeGame }) => {
   assert.deepEqual(optimisticView.currentSnapshot, authoritativeGame.currentSnapshot);
   assert.deepEqual(

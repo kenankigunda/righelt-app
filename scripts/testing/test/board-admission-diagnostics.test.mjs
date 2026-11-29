@@ -321,7 +321,7 @@ test('error categories remain source-derived and changed output remains hash pro
  assert.throws(()=>transformBoardAdmissionModule(source,altered),/output hash mismatch/);
  const wrongOutput={...recipe,outputSha256:'0'.repeat(64)};assert.throws(()=>transformBoardAdmissionModule(source,wrongOutput),/output hash mismatch/);
  assert.equal(recipe.operations.filter(op=>op.after.includes('runtime-host-error')).length,1);assert.equal(recipe.operations.length,25);
- const unchanged={"/board-adapters/engine-board-adapter.js":"58ff05c0c831ee149183c9a9dfcd0832ca55da8f982e5f98134f31d91d0c6d8c","/shell/live-transport.js":"86525e10090714d6452d876d6231a3591fa266acaf5bc1f37d3bae8c54ede0f3","/board/hosts/shell-host.js":"06e6e88f21e9103acf6a8e1add79e4ba6a983d0e434db9e168ea862ece6623e1","/shell/app.js":"938df0a3809db235478eb80b7e347ac7d04bc4e3c933ff47b85cafae86aa83ef"};
+ const unchanged={"/board-adapters/engine-board-adapter.js":"58ff05c0c831ee149183c9a9dfcd0832ca55da8f982e5f98134f31d91d0c6d8c","/shell/live-transport.js":"16bec7dfcee627d887ce6dec16d272faaf0b57c1a0c48e932e7fda9a63942475","/board/hosts/shell-host.js":"06e6e88f21e9103acf6a8e1add79e4ba6a983d0e434db9e168ea862ece6623e1","/shell/app.js":"938df0a3809db235478eb80b7e347ac7d04bc4e3c933ff47b85cafae86aa83ef"};
  for(const [key,expected] of Object.entries(unchanged)){assert.equal(createHash('sha256').update(JSON.stringify(recipes[key])).digest('hex'),expected);}
 });
 

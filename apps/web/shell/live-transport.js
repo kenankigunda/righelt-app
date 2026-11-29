@@ -1228,8 +1228,10 @@ export const createLiveTransportStore = ({
     ...(isRoutineComputerRenewal(envelope) ? { maintenanceRecoveryEpoch } : {}),
   });
   const mayHydrateJournal = gameId => {
-    const ownershipMode = gameById.get(gameId)?.ownershipMode ?? 'legacy_guest';
-    return !auth?.enabled || ownershipMode === 'legacy_guest'
+    if (!auth?.enabled) return true;
+    const ownershipMode = gameById.get(gameId)?.ownershipMode;
+    if (!ownershipMode) return false;
+    return ownershipMode === 'legacy_guest'
       || auth.session.authenticated && ownershipMode === 'account_v1';
   };
   const hydrateJournalOnce = async (gameId, isCurrent) => {
@@ -1247,9 +1249,10 @@ export const createLiveTransportStore = ({
       }
       assertActive();
       for (const envelope of saved) {
-        const ownershipMode = gameById.get(gameId)?.ownershipMode ?? 'legacy_guest';
+        const ownershipMode = gameById.get(gameId)?.ownershipMode;
+        if (!ownershipMode && auth?.enabled) return;
         const exactOwner = envelope.identityId === identityId;
-        const exactAuthority = ownershipMode === 'legacy_guest'
+        const exactAuthority = !auth?.enabled || ownershipMode === 'legacy_guest'
           ? envelope.authContextId === undefined
           : auth?.enabled && auth.session.authenticated && envelope.authContextId === auth.session.contextId;
         if (!exactOwner || !exactAuthority) continue;
