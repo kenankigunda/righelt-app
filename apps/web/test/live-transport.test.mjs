@@ -326,6 +326,7 @@ test('account journal waits for authoritative ownership before hydrating a cold-
   const store = createActualTransportStore({
     storage,
     auth: { enabled: true, session: { authenticated: true, contextId, account: { id: 'id-a' } } },
+    beforeReconcile: async () => true,
     timing: { requestTimeoutMs: 100, recoveryPassMs: 250, confirmationBudgetMs: 500, retryDelaysMs: [10], retryJitter: 0 },
     commandJournal: {
       list: async (_identityId, gameId) => { journalReads.push(gameId ?? null); return clone(retained); },
@@ -337,7 +338,9 @@ test('account journal waits for authoritative ownership before hydrating a cold-
       if (href.endsWith('/reconcile')) {
         reconcileReads++;
         const commands = JSON.parse(init.body).commands;
-        return Response.json({ protocolVersion: 2, gameId: game.id, eventSeq: 2, gameplayRevision: acknowledged.gameplayRevision, commandOutcomes: commands.length ? [outcome] : [], game: acknowledged });
+        return Response.json({ protocolVersion: 2, gameId: game.id, eventSeq: commands.length ? 2 : 1,
+          gameplayRevision: commands.length ? acknowledged.gameplayRevision : game.gameplayRevision,
+          commandOutcomes: commands.length ? [outcome] : [], game: commands.length ? acknowledged : game });
       }
       if (href.endsWith('/apply')) { replays++; throw new Error('an accepted receipt must settle before replay'); }
       if (href.startsWith('/api/shell/games?')) return Response.json({ ok:true, section:'my', page:0, pageSize:6, totalGames:1, totalPages:1, games:[game] });
@@ -350,11 +353,11 @@ test('account journal waits for authoritative ownership before hydrating a cold-
   assert.deepEqual(journalReads, [null]);
   assert.deepEqual(retained, [command]);
 
-  await store.loadGame(game.id, { openAsViewer:true });
+  await store.loadGame(game.id);
   for (let index = 0; retained.length && index < 20; index++) await tick();
 
   assert.ok(journalReads.includes(game.id));
-  assert.ok(reconcileReads >= 1);
+  assert.ok(reconcileReads >= 2);
   assert.equal(replays, 0);
   assert.deepEqual(retained, []);
   assert.equal(store.getCommandOutcome(game.id, command.clientCommandId)?.outcome, 'accepted');

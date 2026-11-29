@@ -265,8 +265,8 @@
   },
   "/shell/live-transport.js": {
     "file": "apps/web/shell/live-transport.js",
-    "sourceSha256": "1214ca7b2d213e98a96ddfd2e42312e8cddd378f4754ea9d28969b63d7e1d739",
-    "outputSha256": "adeaee64ec4d85dd8517a04c86e5cb3b359a6c1afbc43ddcd1454f630233bd1e",
+    "sourceSha256": "6e37e5a50beaf15261e37a300a77400d8178e51b49230a93def95a1a3614951e",
+    "outputSha256": "149379aad76b8e0e4705df52e929dc9b69bb496eb16c5b22c0954b9459095caa",
     "operations": [
       {
         "start": 68933,

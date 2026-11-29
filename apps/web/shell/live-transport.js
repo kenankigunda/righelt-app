@@ -2011,6 +2011,10 @@ export const createLiveTransportStore = ({
           const reconciliation = reconcileGame(gameId);
           generation = recovery.recoveryGeneration; connectionEpoch = recovery.connectionRecoveryEpoch;
           await reconciliation;
+          // Reconciliation can be the first source of authoritative ownership
+          // on a cold start. Adopt the exact saved commands under that owner
+          // before exposing the recovered board as actionable.
+          await hydrateJournal(gameId).catch(() => {});
           const recovered = getGameViewModel(gameId);
           if (!recovered) throw new Error("invalid_snapshot");
           return recovered;
