@@ -8,8 +8,8 @@ const dialog = page => page.getByTestId("account-dialog");
 async function control(action) {
   expect((await fetch(`${AUTH_CONTROL_ORIGIN}/${action}`, { method: "POST" })).status).toBe(200);
 }
-test.beforeEach(async () => { await control("maintenance-off"); await control("reset-limits"); });
-test.afterEach(async () => control("maintenance-off"));
+test.beforeEach(async () => { await control("restore-coexistence"); await control("maintenance-off"); await control("reset-limits"); });
+test.afterEach(async () => { await control("restore-coexistence"); await control("maintenance-off"); });
 async function register(page, username, play = false) {
   await page.goto("/");
   await openPlaySignIn(page);
@@ -74,6 +74,30 @@ test("guest and account games stay view-only in the opposite session mode", asyn
   await page.goto(accountGameUrl);
   await expect(page.getByTestId("game-board")).toBeVisible();
   await expect(page.getByText("Sign in to play this account game.", { exact: false })).toBeVisible();
+});
+
+test("mobile rollback retains account mode until explicit logout enables independent guest play", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const username = `Rollback_${Date.now().toString(36)}`;
+  await register(page, username);
+  await control("maintenance-on");
+  await control("guest-rollback");
+  await control("reopen-guest");
+  await page.reload();
+  await waitForAccountStartup(page);
+  await expect(page.getByText("Account play is temporarily paused. Log out to use independent guest play.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation menu", exact: true }).click();
+  const accountEntry = page.locator('[data-action="account-open"][data-header-menu-close="true"][tabindex="0"]');
+  await expect(accountEntry).toBeEnabled();
+  await expect(accountEntry).toHaveAttribute("data-authenticated", "true");
+  await accountEntry.click();
+  await dialog(page).getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(dialog(page)).not.toBeVisible();
+  const creation = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/shell/games");
+  await page.getByRole("button", { name: "Play both sides", exact: true }).click();
+  const response = await creation;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).game.ownershipMode).toBe("legacy_guest");
 });
 
 test("cutover maintenance preserves public boards and confines smoke writes to the canary", async ({ page, browser, baseURL }) => {

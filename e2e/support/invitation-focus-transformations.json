@@ -1,7 +1,7 @@
 {
   "pathname": "/shell/app.js",
-  "sourceSha256": "45a077bcafde8cf125962d0ca3de764b0a1da515fbae888c1d70dd5b83775cf7",
-  "outputSha256": "dd8ef03dcf1eb855728e8e7ba3b2f4bfbcc34f72b3ff181d87155fa6e70f5b62",
+  "sourceSha256": "89467e2bdd2ffa79cfd73c2b9d425feffc13529b6e45d15e449793a4a83757d7",
+  "outputSha256": "a0ee0c181e2e650f93a28d3bdfaa2189288e3d7ba22d30e654a21729e9ec359f",
   "operations": [
     {
       "start": 8575,
@@ -12,88 +12,88 @@
       "anchorCount": 1
     },
     {
-      "start": 198046,
-      "end": 198046,
+      "start": 198097,
+      "end": 198097,
       "before": "",
       "after": "  if (nextMarkup !== lastRenderedMarkup) observeInviteFocus(\"render-before-replacement\");\n",
       "anchor": "  if (notificationPatches.patchMainMarkup({appEl,nextMarkup,lastRenderedMarkup,routeName:currentRoute.name,patchHomeAroundCreateControl,createMarkupRoot,updateMountedFlyouts})) {\n",
       "anchorCount": 1
     },
     {
-      "start": 198225,
-      "end": 198225,
+      "start": 198276,
+      "end": 198276,
       "before": "",
       "after": "    observeInviteFocus(\"render-after-replacement\");\n",
       "anchor": "  if (notificationPatches.patchMainMarkup({appEl,nextMarkup,lastRenderedMarkup,routeName:currentRoute.name,patchHomeAroundCreateControl,createMarkupRoot,updateMountedFlyouts})) {\n    restoreScenarioDraftFocus?.();\n",
       "anchorCount": 1
     },
     {
-      "start": 201624,
-      "end": 201624,
+      "start": 201675,
+      "end": 201675,
       "before": "",
       "after": "  const observeFocus = phase => { if (typeof pendingKey === \"string\" && pendingKey.startsWith(\"copy-invite:\")) observeInviteFocus(phase); };\n  observeFocus(\"pending-before-set\");\n",
       "anchor": "  const token = gameActionFeedback.begin({ key: pendingKey, gameId, affectsBoard, generation: pendingGeneration });\n",
       "anchorCount": 1
     },
     {
-      "start": 201740,
-      "end": 201740,
+      "start": 201791,
+      "end": 201791,
       "before": "",
       "after": "  observeFocus(\"pending-after-set\");\n  observeFocus(\"pending-before-start-render\");\n",
       "anchor": "  setDirectButtonPending(trigger, true, pendingLabel);\n",
       "anchorCount": 1
     },
     {
-      "start": 201795,
-      "end": 201795,
+      "start": 201846,
+      "end": 201846,
       "before": "",
       "after": "  observeFocus(\"pending-after-start-render\");\n",
       "anchor": "  try {\n    return await fn();\n",
       "anchorCount": 1
     },
     {
-      "start": 202000,
-      "end": 202000,
+      "start": 202051,
+      "end": 202051,
       "before": "",
       "after": "    observeFocus(\"pending-before-clear\");\n",
       "anchor": "    gameActionFeedback.finish(token);\n",
       "anchorCount": 1
     },
     {
-      "start": 202038,
-      "end": 202038,
+      "start": 202089,
+      "end": 202089,
       "before": "",
       "after": "    observeFocus(\"pending-after-clear\");\n",
       "anchor": "    if (!isButtonPending(pendingKey)) setDirectButtonPending(trigger, false);\n",
       "anchorCount": 1
     },
     {
-      "start": 202192,
-      "end": 202192,
+      "start": 202243,
+      "end": 202243,
       "before": "",
       "after": "      observeFocus(\"pending-before-end-render\");\n",
       "anchor": "      render({ animatePanels: false, includeBoard: false });\n",
       "anchorCount": 14
     },
     {
-      "start": 202253,
-      "end": 202253,
+      "start": 202304,
+      "end": 202304,
       "before": "",
       "after": "      observeFocus(\"pending-after-end-render\");\n",
       "anchor": "      render({ animatePanels: false, includeBoard: false });\n",
       "anchorCount": 14
     },
     {
-      "start": 227749,
-      "end": 228017,
+      "start": 227800,
+      "end": 228068,
       "before": "    try { await navigator.clipboard.writeText(link);if(!active())return;inviteFallback=null;setInviteFeedback('Link copied! Ready to share.'); }\n    catch { if(!active())return;inviteFallback={gameId,link,role};setInviteFeedback('Copy the link below to share it.'); }\n",
       "after": "    try { observeInviteFocus(\"clipboard-before-await\"); await navigator.clipboard.writeText(link); observeInviteFocus(\"clipboard-resolved\");if(!active())return;inviteFallback=null;setInviteFeedback('Link copied! Ready to share.'); }\n    catch { observeInviteFocus(\"clipboard-rejected\"); if(!active())return;inviteFallback={gameId,link,role};setInviteFeedback('Copy the link below to share it.'); }\n",
       "anchor": "    window.__righeltLastInvite=link;\n    try { await navigator.clipboard.writeText(link);if(!active())return;inviteFallback=null;setInviteFeedback('Link copied! Ready to share.'); }\n    catch { if(!active())return;inviteFallback={gameId,link,role};setInviteFeedback('Copy the link below to share it.'); }\n  }catch(error){if(active()){ issueDiagnostics.capture(`invite:${gameId}`, { gameId, operation: 'create_invite', stage: 'failed', code: error.code ?? 'unavailable' }); setInviteFeedback('We couldn’t create your invite link. Please try again.'); }}\n",
       "anchorCount": 1
     },
     {
-      "start": 289838,
-      "end": 289838,
+      "start": 289889,
+      "end": 289889,
       "before": "",
       "after": "    observeInviteFocus(\"action-entry\", actionEl);\n",
       "anchor": "    const invitationPanel = actionEl.closest('[data-game-panel=\"join\"]');\n",

@@ -932,6 +932,32 @@ test('credential outage retains explicit logout and then permits independent gue
   assert.ok(calls.includes('/api/auth/logout'));
  }finally{controller.destroy();}
 });
+test('rollback retains account authority until explicit logout and never replays it as guest',async()=>{
+ let authenticated=true;
+ const calls=[];
+ const controller=createAccountController({storage:storage(),eventTarget:new EventTarget(),fetcher:async(route,init={})=>{
+  calls.push([route,init]);
+  if(route==='/api/shell/bootstrap')return Response.json(accountBootstrap({accountPlayEnabled:false,accountServicesAvailable:false}));
+  if(route==='/api/auth/logout')authenticated=false;
+  return route==='/account-game' || route==='/guest-game' ? Response.json({ok:true}) : Response.json(authenticated?state():{authenticated:false});
+ }});
+ try{
+  await controller.start();
+  assert.equal(controller.snapshot().session.authenticated,true);
+  assert.equal(controller.snapshot().mode,'account');
+  assert.equal(controller.canPlay(),false);
+  await controller.fetch('/account-game');
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Auth-Version'],'3');
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Session'],'a'.repeat(64));
+  await controller.logout();
+  assert.equal(controller.snapshot().session.authenticated,false);
+  assert.equal(controller.snapshot().mode,'guest');
+  assert.equal(controller.canPlay(),true);
+  await controller.fetch('/guest-game');
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Auth-Version'],undefined);
+  assert.equal(calls.at(-1)[1].headers['X-Righelt-Session'],undefined);
+ }finally{controller.destroy();}
+});
 test('maintenance keeps an authenticated session but denies play',async()=>{
  const controller=createAccountController({storage:storage(),eventTarget:new EventTarget(),fetcher:async route=>Response.json(route==='/api/shell/bootstrap'?accountBootstrap({maintenance:true}):state())});
  try{await controller.start();assert.equal(controller.snapshot().session.authenticated,true);assert.equal(controller.canPlay(),false);}finally{controller.destroy();}

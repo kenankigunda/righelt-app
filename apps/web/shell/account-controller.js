@@ -369,7 +369,7 @@ export const createAccountController = ({
     return logoutFlight;
   };
   const hydrate = async (signal) => {
-    if (!enabled || destroyed || busy) return snapshot();
+    if (destroyed || busy || (!accountPlayEnabled && !available && phase !== 'coexistence')) return snapshot();
     if (readPending()) {
       await finishLogout();
       return snapshot();
@@ -413,7 +413,7 @@ export const createAccountController = ({
       siteKey = result.turnstileSiteKey || null;
       // Session hydration and logout remain available during a credential-service
       // outage. Account game writes still require `available` in canPlay().
-      if (enabled) await hydrate(controller.signal);
+      if (accountPlayEnabled || available || phase === 'coexistence') await hydrate(controller.signal);
       else { sessionMode = 'guest'; retire({ authenticated: false }); }
       if (controller.signal.aborted || destroyed)
         throw failure("session_changed");
@@ -536,10 +536,10 @@ export const createAccountController = ({
   const authenticatedFetch = async (url, init = {}) => {
     const epoch = generation,
       context = session.contextId;
-    const authenticatedMode = enabled && session.authenticated;
+    const authenticatedMode = sessionMode === 'account' && session.authenticated;
     if (!ready) throw failure("auth_not_ready");
-    if (enabled && readPending()) throw failure("logout_pending");
-    if (enabled && busy && init.method && init.method !== "GET")
+    if (readPending()) throw failure("logout_pending");
+    if (authenticatedMode && busy && init.method && init.method !== "GET")
       throw failure("operation_pending");
     const controller = new AbortController();
     controllers.add(controller);

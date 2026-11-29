@@ -91,6 +91,21 @@ export default { fetch: handleApiRequest };`,
     assert.equal(publicAccount.body.game.ownershipMode, "account_v1");
     assert.equal((await request("/api/shell/games", { actor: ordinary, gameId: "old-client", authVersion: 2 })).status, 426);
 
+    const representation = await db.prepare("SELECT event_seq,gameplay_revision FROM live_games WHERE game_id=?").bind("account-public").first();
+    await db.prepare("INSERT INTO storage_lifecycle_permits VALUES(?1,'restore',?2,1)").bind("account-public", representation.event_seq).run();
+    await db.prepare("UPDATE live_games SET state_json=state_json,commit_base_event_seq=NULL WHERE game_id=?").bind("account-public").run();
+    await assert.rejects(
+      db.prepare("UPDATE live_games SET gameplay_revision=gameplay_revision+1 WHERE game_id=?").bind("account-public").run(),
+      /play_policy_write_denied/,
+    );
+    await db.prepare("DELETE FROM storage_lifecycle_permits WHERE game_id=?").bind("account-public").run();
+    await db.prepare("INSERT INTO storage_lifecycle_permits VALUES(?1,'archive',?2,1)").bind("account-public", representation.event_seq).run();
+    await db.prepare("UPDATE live_games SET event_seq=event_seq+1,commit_base_event_seq=event_seq WHERE game_id=?").bind("account-public").run();
+    await db.prepare("DELETE FROM storage_lifecycle_permits WHERE game_id=?").bind("account-public").run();
+    const represented = await db.prepare("SELECT event_seq,gameplay_revision FROM live_games WHERE game_id=?").bind("account-public").first();
+    assert.equal(represented.event_seq, representation.event_seq + 1);
+    assert.equal(represented.gameplay_revision, representation.gameplay_revision);
+
     await db.prepare("UPDATE account_cutover SET account_services_available=0 WHERE singleton=1").run();
     assert.equal((await request("/api/shell/games", { actor: ordinary, gameId: "account-outage" })).status, 503);
     assert.equal((await request("/api/shell/games", { identityId: "guest-outage", gameId: "guest-outage" })).status, 200);
