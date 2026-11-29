@@ -54,13 +54,36 @@ const parseJsonBody = async (request: Request): Promise<Record<string, unknown>>
   }
 };
 
-const handleApiRequestInternal = async (request: Request, env: ApiEnv): Promise<Response> => {
+type CompletionPolicy = {
+  version: 2;
+  phase: 'guest_only' | 'account_only';
+  guestPlayEnabled: boolean;
+  accountPlayEnabled: boolean;
+  accountServicesAvailable: boolean;
+  maintenance: boolean;
+};
+const completionPolicySnapshot = (env: ApiEnv): CompletionPolicy => {
+  const maintenance = env.ACCOUNT_POLICY?.maintenance === 1;
+  const accountServicesAvailable = env.AUTH_ENABLED === 'true';
+  const phase = env.ACCOUNT_POLICY?.activated_at != null || accountServicesAvailable ? 'account_only' : 'guest_only';
+  return {
+    version: 2,
+    phase,
+    guestPlayEnabled: phase === 'guest_only' && !maintenance,
+    accountPlayEnabled: phase === 'account_only' && accountServicesAvailable && !maintenance,
+    accountServicesAvailable,
+    maintenance,
+  };
+};
+
+const handleApiRequestInternal = async (request: Request, env: ApiEnv, onPolicy: (policy: CompletionPolicy) => void): Promise<Response> => {
   // Diagnostics remain usable during storage-reset, auth and policy failures.
   // This separate path never reads identity or gameplay state.
   const diagnostics = await handleRecoveryDiagnosticsRequest(request, { allowedOrigins: env.AUTH_ALLOWED_ORIGINS });
   if (diagnostics) return diagnostics;
   assertStorageGeneration(request, env);
   env = await withCutoverPolicy(env);
+  onPolicy(completionPolicySnapshot(env));
   const url = new URL(request.url);
   const authResponse = await handleAuthRequest(request, env as unknown as AuthEnv);
   if (authResponse) {
@@ -81,6 +104,7 @@ const handleApiRequestInternal = async (request: Request, env: ApiEnv): Promise<
       // policy records here without decoding its potentially multi-MB response.
       try {
         env = await withCutoverPolicy(env);
+        onPolicy(completionPolicySnapshot(env));
         if (initialPolicy !== JSON.stringify([env.AUTH_ENABLED, env.AUTH_REQUIRED, env.ACCOUNT_POLICY])) throw new AuthProblem("temporarily_unavailable", 503);
         const authority = authActive(env) ? await readGameAuthority(request, env) : null;
         if (initialAuthority && (!authority || authority.contextId !== initialAuthority.contextId)) throw new AuthProblem("session_changed", 409);
@@ -92,12 +116,17 @@ const handleApiRequestInternal = async (request: Request, env: ApiEnv): Promise<
         }
         return new Response(response.body, {status:response.status, statusText:response.statusText, headers});
       } catch (error) {
+        if (response.headers.get("X-Righelt-Command-Outcome") === "accepted") {
+          const failureCode = error instanceof AuthProblem ? error.code : "temporarily_unavailable";
+          try { console.error(JSON.stringify({ event:"outer_failure_after_room_commit", requestId:request.headers.get("X-Righelt-Request-Id"), commandId:response.headers.get("X-Righelt-Command-Id"), roomEventSeq:Number(response.headers.get("X-Righelt-Room-Event-Seq")), gameplayRevision:Number(response.headers.get("X-Righelt-Room-Gameplay-Revision")), failureCode, playPolicy:completionPolicySnapshot(env) })); } catch {}
+        }
         await response.body?.cancel().catch(() => {});
         throw error;
       }
     }
     if (authActive(env)) liveResponse.body = await enrichAccountNames(liveResponse.body, env.DB as unknown as AuthDatabase);
     env = await withCutoverPolicy(env);
+    onPolicy(completionPolicySnapshot(env));
     const authority = authActive(env) ? await readGameAuthority(request, env) : null;
     if (initialAuthority && (!authority || authority.contextId !== initialAuthority.contextId)) throw new AuthProblem("session_changed", 409);
     const accountGame = (liveResponse.body.game as { ownershipMode?: string } | undefined)?.ownershipMode === "account_v1";
@@ -146,8 +175,9 @@ export const handleApiRequest = async (request: Request, env: ApiEnv): Promise<R
   const headers = new Headers(request.headers); headers.set("X-Righelt-Request-Id", requestId);
   request = new Request(request, { headers });
   const started = Date.now();
+  let completionPolicy: CompletionPolicy | null = null;
   let response: Response;
-  try { response = await handleApiRequestInternal(request, env); }
+  try { response = await handleApiRequestInternal(request, env, policy => { completionPolicy = policy; }); }
   catch (error) {
     // Keep correlation and generation headers on every application-controlled
     // failure. A platform-generated 500 cannot carry our recovery evidence.
@@ -164,7 +194,7 @@ export const handleApiRequest = async (request: Request, env: ApiEnv): Promise<R
   }
   // Logging is best effort. An unavailable sink cannot turn a committed game
   // operation into a failed response, and dynamic routes can contain secrets.
-  try { console.info(JSON.stringify({ event: "api_request_completed", requestId, path: diagnosticRoute(new URL(request.url).pathname), status: response.status, serverBuild: (env as ApiEnv & { CF_VERSION_METADATA?: { id?: string } }).CF_VERSION_METADATA?.id ?? "unavailable", durationMs: Date.now() - started })); } catch {}
+  try { console.info(JSON.stringify({ event: "api_request_completed", requestId, path: diagnosticRoute(new URL(request.url).pathname), status: response.status, failureCode:response.headers.get("X-Righelt-Failure-Code"), playPolicy:completionPolicy, serverBuild: (env as ApiEnv & { CF_VERSION_METADATA?: { id?: string } }).CF_VERSION_METADATA?.id ?? "unavailable", durationMs: Date.now() - started })); } catch {}
   return response;
 };
 export { GameRoomDO };

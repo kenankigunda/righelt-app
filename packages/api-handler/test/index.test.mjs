@@ -16,6 +16,7 @@ test("guest room exceptions retain error response generation and request evidenc
   assert.equal(response.headers.get("X-Righelt-Storage-Generation"),"current");
   assert.equal(response.headers.get("X-Righelt-Request-Id"),requestId);
   assert.equal(response.headers.get("X-Righelt-Server-Build"),"tested-build");
+  assert.equal(response.headers.get("X-Righelt-Failure-Code"),"temporarily_unavailable");
   assert.equal((await response.json()).error,"temporarily_unavailable");
 });
 

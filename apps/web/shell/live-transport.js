@@ -146,6 +146,9 @@ export const createLiveTransportStore = ({
   });
   let serverActionContract = null;
   const rawFetcher = fetcher;
+  const reportGameplayDiagnostic = event => {
+    try { if (active) onDiagnostic(event); } catch { /* Diagnostics cannot affect gameplay. */ }
+  };
   const recoveryRelation = (gameId, owner) => {
     const current = gameId ? getOptimisticState(gameId) : null;
     if (!owner || !current?.recoveryEpisodeId) return current?.recoveryEpisodeId ? 'unrelated' : 'none';
@@ -163,6 +166,12 @@ export const createLiveTransportStore = ({
     Object.assign(evidence, { requestId, status: null, durationMs: 0, serverBuild: "unavailable", requestPhase: "headers",
       requestKind: ["apply", "end-turn", "reconcile"].includes(routeKind) ? routeKind : "read",
       activeEpisodeRelation: recoveryRelation(gameId, requestOwner) });
+    if (gameId && ["apply", "end-turn", "reconcile"].includes(evidence.requestKind)) reportGameplayDiagnostic({
+      type: 'gameplay_request_started', gameId, requestId, requestKind: evidence.requestKind,
+      result: 'started', pendingCount: getOptimisticState(gameId).pendingCommands.length,
+      gameplayRevision: gameById.get(gameId)?.gameplayRevision,
+      recoveryEpisodeId: getOptimisticState(gameId).recoveryEpisodeId,
+    });
     init = { ...init, headers: { ...init.headers, "X-Righelt-Request-Id": requestId, [ACTION_CONTRACT_HEADER]: String(ACTION_CONTRACT_VERSION), [LIVE_HISTORY.requestHeader]: LIVE_HISTORY.requestValue, ...(auth?.storageGeneration ? { [STORAGE_GENERATION_HEADER]: auth.storageGeneration } : {}) } };
     let response;
     try { response = await rawFetcher(url, init); }
@@ -171,6 +180,11 @@ export const createLiveTransportStore = ({
       if (error && typeof error === "object") error.diagnosticEvidence = data;
       data.activeEpisodeRelation = recoveryRelation(gameId, requestOwner);
       if (gameId && !init.signal?.aborted) getOptimisticState(gameId).requestEvidence = data;
+      if (gameId) reportGameplayDiagnostic({ type:'gameplay_request_failed', gameId, requestId,
+        requestKind:evidence.requestKind, result:'failed', blockReason:error?.code ?? 'unavailable',
+        pendingCount:getOptimisticState(gameId).pendingCommands.length,
+        gameplayRevision:gameById.get(gameId)?.gameplayRevision,
+        recoveryEpisodeId:getOptimisticState(gameId).recoveryEpisodeId });
       throw error;
     }
     Object.assign(evidence, { status: response.status, durationMs: Date.now() - started, serverBuild: response.headers?.get?.("X-Righelt-Server-Build") ?? "unavailable", requestPhase: "body" });
@@ -183,6 +197,13 @@ export const createLiveTransportStore = ({
       optimistic.requestEvidence = data;
       if (optimistic.incidentId) issueDiagnostics.capture(`recovery:${gameId}`, data);
     }
+    if (gameId && ["apply", "end-turn", "reconcile"].includes(evidence.requestKind)) reportGameplayDiagnostic({
+      type: response.ok ? 'gameplay_response_received' : 'gameplay_request_failed', gameId, requestId,
+      requestKind:evidence.requestKind, status:response.status, result:response.ok ? 'succeeded' : 'failed',
+      blockReason:response.ok ? undefined : 'unavailable', pendingCount:getOptimisticState(gameId).pendingCommands.length,
+      gameplayRevision:gameById.get(gameId)?.gameplayRevision,
+      recoveryEpisodeId:getOptimisticState(gameId).recoveryEpisodeId,
+    });
     assertActive();
     const responseGeneration = response.headers?.get?.(STORAGE_GENERATION_HEADER);
     if (auth?.storageGeneration && responseGeneration && responseGeneration !== auth.storageGeneration) throw Object.assign(new Error("storage_reset"), { code: "storage_reset", diagnosticEvidence: data });
@@ -261,7 +282,6 @@ export const createLiveTransportStore = ({
     const entry = {
       event,
       at: new Date().toISOString(),
-      identityId,
       ...payload,
     };
     const logger = level === "warn" ? console.warn : level === "error" ? console.error : console.info;
@@ -725,6 +745,11 @@ export const createLiveTransportStore = ({
   const cleanupKey = envelope => canonicalCommandJson([envelope.identityId, envelope.gameId, envelope.clientCommandId, envelope.fingerprint]);
   const terminalReceipt = (envelope, outcome) => isSyncCommand(envelope)
     && isCommandOutcome(outcome, envelope) && ["accepted", "rejected"].includes(outcome.outcome);
+  const envelopeMatchesJournalOwner = (gameId, envelope, owner) => envelope.identityId === identityId
+    && envelope.gameId === gameId
+    && ((gameById.get(gameId)?.ownershipMode ?? 'legacy_guest') === 'legacy_guest'
+      ? envelope.authContextId === undefined
+      : owner.authEnabled && envelope.authContextId === owner.contextId);
   const currentCleanupJob = job => !job.retired && currentJournalOwner(job.gameId, job.optimistic, job.owner)
     && job.owner.jobs.get(job.key) === job;
   const retireCleanupJob = (job, { verified = false } = {}) => {
@@ -748,8 +773,7 @@ export const createLiveTransportStore = ({
     else if (!cleanupJob) scheduleJournalRecovery(gameId, optimistic, owner);
   };
   const sameTerminalOwner = (gameId, optimistic, owner, envelope, outcome) => {
-    if (!currentJournalOwner(gameId, optimistic, owner) || envelope.identityId !== identityId || envelope.gameId !== gameId
-      || (auth?.enabled ? envelope.authContextId !== owner.contextId : envelope.authContextId !== undefined)
+    if (!currentJournalOwner(gameId, optimistic, owner) || !envelopeMatchesJournalOwner(gameId, envelope, owner)
       || !terminalReceipt(envelope, outcome)) return false;
     const current = optimistic.outcomes.get(envelope.clientCommandId);
     return terminalReceipt(envelope, current) && canonicalCommandJson(current) === canonicalCommandJson(outcome);
@@ -767,8 +791,7 @@ export const createLiveTransportStore = ({
     if (!currentCleanupJob(job)) return false;
     for (const envelope of saved) {
       if (!currentCleanupJob(job)) return false;
-      if (!isSyncCommand(envelope) || envelope.identityId !== identityId || envelope.gameId !== job.gameId
-        || (auth?.enabled ? envelope.authContextId !== job.owner.contextId : envelope.authContextId !== undefined)
+      if (!isSyncCommand(envelope) || !envelopeMatchesJournalOwner(job.gameId, envelope, job.owner)
         || envelope.fingerprint !== await commandFingerprint(envelope)) throw Object.assign(new Error("invalid_saved_command"), { code: "invalid_saved_command" });
       if (envelope.clientCommandId === job.envelope.clientCommandId) throw Object.assign(new Error("cleanup_unverified"), { code: "cleanup_unverified" });
       const tracked = job.optimistic.pendingCommands.some(command => canonicalCommandJson(command.envelope) === canonicalCommandJson(envelope));
@@ -898,6 +921,11 @@ export const createLiveTransportStore = ({
     if (!command || !isCommandOutcome(outcome, command.envelope) || outcome.outcome === "unknown") return false;
     if (optimistic.outcomes.get(command.clientCommandId)?.outcome === "accepted") return true;
     optimistic.outcomes.set(command.clientCommandId, outcome);
+    reportGameplayDiagnostic({ type:'gameplay_command_settled', gameId, commandId:command.clientCommandId,
+      action:command.action, admission:'settled', result:outcome.outcome, blockReason:outcome.reason,
+      pendingCount:Math.max(0, optimistic.pendingCommands.length - 1), eventSeq:outcome.eventSeq,
+      gameplayRevision:outcome.gameplayRevision, recoveryEpisodeId:optimistic.recoveryEpisodeId,
+      incidentId:optimistic.incidentId });
     const waiter=sharedWaiters.get(command.clientCommandId);
     if(waiter){sharedWaiters.delete(command.clientCommandId);if(outcome.outcome === "accepted")waiter.resolve();else waiter.reject(Object.assign(new Error(outcome.reason),{code:outcome.reason}));}
     optimistic.pendingCommands = optimistic.pendingCommands.filter((entry) => entry !== command);
@@ -1050,7 +1078,6 @@ export const createLiveTransportStore = ({
     return body;
   };
   const reconcileRequest = async (gameId, controller, isCurrent = () => true) => {
-    if (auth?.enabled && (!auth.session.authenticated || gameById.get(gameId)?.ownershipMode === "legacy_guest")) return null;
     if (!isCurrent()) return null;
     // Starting another request and consuming a valid in-flight receipt have
     // different permissions. Compatibility blocks only the former.
@@ -1173,6 +1200,10 @@ export const createLiveTransportStore = ({
       optimistic.syncStatus = "confirming";
       if (!unresolved) incrementSyncMetric("httpConfirmFailed", gameId);
       recalculateOptimisticGame(gameId);
+      reportGameplayDiagnostic({ type:'gameplay_recovery_blocked', gameId, commandId:command.clientCommandId,
+        action:command.action, admission:'blocked', result:'blocked', blockReason:error?.code ?? (unresolved ? 'sync_recovering' : 'unavailable'),
+        pendingCount:optimistic.pendingCommands.length, gameplayRevision:gameById.get(gameId)?.gameplayRevision,
+        recoveryEpisodeId:optimistic.recoveryEpisodeId, incidentId:optimistic.incidentId, retry:retryAttempt });
       emitChange({ type: "optimistic_confirming", gameId, clientCommandId: command.clientCommandId });
       // A stalled receipt read must not permanently gate an idempotent submission.
       // Replay only the unchanged durable envelope. The server resolves an existing
@@ -1196,8 +1227,13 @@ export const createLiveTransportStore = ({
     queuedAt: Number.isFinite(envelope.submittedAt) ? new Date(envelope.submittedAt).toISOString() : new Date().toISOString(),
     ...(isRoutineComputerRenewal(envelope) ? { maintenanceRecoveryEpoch } : {}),
   });
-  const mayHydrateJournal = gameId => !auth?.enabled
-    || auth.session.authenticated && gameById.get(gameId)?.ownershipMode === "account_v1";
+  const mayHydrateJournal = gameId => {
+    if (!auth?.enabled) return true;
+    const ownershipMode = gameById.get(gameId)?.ownershipMode;
+    if (!ownershipMode) return false;
+    return ownershipMode === 'legacy_guest'
+      || auth.session.authenticated && ownershipMode === 'account_v1';
+  };
   const hydrateJournalOnce = async (gameId, isCurrent) => {
     assertActive();
     if (!mayHydrateJournal(gameId)) return;
@@ -1213,7 +1249,13 @@ export const createLiveTransportStore = ({
       }
       assertActive();
       for (const envelope of saved) {
-        if (auth?.enabled && envelope.authContextId !== auth.session.contextId) continue;
+        const ownershipMode = gameById.get(gameId)?.ownershipMode;
+        if (!ownershipMode && auth?.enabled) return;
+        const exactOwner = envelope.identityId === identityId;
+        const exactAuthority = !auth?.enabled || ownershipMode === 'legacy_guest'
+          ? envelope.authContextId === undefined
+          : auth?.enabled && auth.session.authenticated && envelope.authContextId === auth.session.contextId;
+        if (!exactOwner || !exactAuthority) continue;
         if (!isCurrent()) return;
         const outcome = optimistic.outcomes.get(envelope.clientCommandId);
         if (outcome) {
@@ -1277,6 +1319,11 @@ export const createLiveTransportStore = ({
       if (!command.computer && computerDisplays.get(gameId)?.pending) throw Object.assign(Error('playback_in_progress'),{code:'playback_in_progress'});
       if (current?.positionOnly === true || (command.computer ? current?.sharedMutationsBlocked : current?.gameplayMutationsBlocked)) {
         reportRecoveryDiagnostic(gameId, 'admission_blocked', { reason: 'sync_recovering' });
+        reportGameplayDiagnostic({ type:'gameplay_action_admission', gameId, commandId:command.clientCommandId,
+          action:command.action, legal:true, admission:'blocked', result:'blocked', blockReason:'sync_recovering',
+          noRequestSent:true, pendingCount:optimistic.pendingCommands.length,
+          gameplayRevision:gameById.get(gameId)?.gameplayRevision,
+          recoveryEpisodeId:optimistic.recoveryEpisodeId, incidentId:optimistic.incidentId });
         throw Object.assign(new Error("sync_recovering"), { code: "sync_recovering" });
       }
       const isClosure = command.kind === "end-turn" || command.action?.type === "end_turn";
@@ -1323,6 +1370,11 @@ export const createLiveTransportStore = ({
         }
         if (gameplayRecoveryBlocked(latest)) {
           reportRecoveryDiagnostic(gameId, 'admission_blocked', { reason: 'sync_recovering' });
+          reportGameplayDiagnostic({ type:'gameplay_action_admission', gameId, commandId:command.clientCommandId,
+            action:command.action, legal:true, admission:'blocked', result:'blocked', blockReason:'sync_recovering',
+            noRequestSent:true, pendingCount:optimistic.pendingCommands.length,
+            gameplayRevision:latest?.gameplayRevision, recoveryEpisodeId:optimistic.recoveryEpisodeId,
+            incidentId:optimistic.incidentId });
           throw Object.assign(new Error('sync_recovering'), {code:'sync_recovering'});
         }
         if (!projection.ok) return projection;
@@ -1339,6 +1391,9 @@ export const createLiveTransportStore = ({
           && pendingStillMatches() && !gameplayRecoveryBlocked(committedBase);
         if (reuseProjection && committedBase !== latest) projection = rebaseProjectedMetadata(projection, committedBase);
         optimistic.pendingCommands.push(command);
+        reportGameplayDiagnostic({ type:'gameplay_action_admission', gameId, commandId:envelope.clientCommandId,
+          action:command.action, legal:true, admission:'admitted', result:'started',
+          pendingCount:optimistic.pendingCommands.length, gameplayRevision:base?.gameplayRevision });
         if (optimistic.syncStatus !== 'confirming') optimistic.syncStatus = "applying-update";
         optimistic.admissionProjection = false;
         if (reuseProjection) {
@@ -1956,6 +2011,10 @@ export const createLiveTransportStore = ({
           const reconciliation = reconcileGame(gameId);
           generation = recovery.recoveryGeneration; connectionEpoch = recovery.connectionRecoveryEpoch;
           await reconciliation;
+          // Reconciliation can be the first source of authoritative ownership
+          // on a cold start. Adopt the exact saved commands under that owner
+          // before exposing the recovered board as actionable.
+          await hydrateJournal(gameId).catch(() => {});
           const recovered = getGameViewModel(gameId);
           if (!recovered) throw new Error("invalid_snapshot");
           return recovered;

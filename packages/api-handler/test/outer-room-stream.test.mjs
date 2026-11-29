@@ -33,15 +33,18 @@ for (const operation of [null, "computer-control", "decision-attempts", "apply",
   });
 }
 
-test("outer API discards a room reply when cutover policy changes while awaiting it",async()=>{
+test("outer API logs an accepted room commit that policy recheck replaces with failure",async t=>{
   const DB=createFakeD1(); const prepare=DB.prepare.bind(DB);let maintenance=0,cancelled=false;
   DB.prepare=sql=> sql.includes("FROM account_cutover")?{first:async()=>({activated_at:null,maintenance,canary_account_id:null})}:prepare(sql);
+  const errors=[];const original=console.error;console.error=value=>errors.push(JSON.parse(value));t.after(()=>{console.error=original;});
+  const requestId=crypto.randomUUID(),commandId='v2:outer-commit';
   const env={DB,GAME_ROOMS:{idFromName:name=>name,get:()=>({fetch:async()=>{
     maintenance=1;
-    return new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:{"content-type":"application/json"}});
+    return new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:{"content-type":"application/json","X-Righelt-Command-Outcome":"accepted","X-Righelt-Command-Id":commandId,"X-Righelt-Room-Event-Seq":"7","X-Righelt-Room-Gameplay-Revision":"4"}});
   }})}};
-  const response=await handleApiRequest(new Request("https://example.test/api/shell/games/large?identityId=me"),env);
+  const response=await handleApiRequest(new Request("https://example.test/api/shell/games/large?identityId=me",{headers:{"X-Righelt-Request-Id":requestId}}),env);
   assert.equal(response.status,503);
   assert.equal((await response.json()).error,"temporarily_unavailable");
   assert.equal(cancelled,true,"unusable large replies must release their stream");
+  assert.deepEqual(errors,[{event:'outer_failure_after_room_commit',requestId,commandId,roomEventSeq:7,gameplayRevision:4,failureCode:'temporarily_unavailable',playPolicy:{version:2,phase:'guest_only',guestPlayEnabled:false,accountPlayEnabled:false,accountServicesAvailable:false,maintenance:true}}]);
 });

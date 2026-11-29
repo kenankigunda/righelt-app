@@ -193,7 +193,7 @@ export const authErrorResponse = (error: unknown): Response => {
       error: problem.code,
       authProtocolVersion: AUTH_PROTOCOL_VERSION,
     },
-    { status: problem.status, headers: { "Cache-Control": "no-store" } },
+    { status: problem.status, headers: { "Cache-Control": "no-store", "X-Righelt-Failure-Code": problem.code } },
   );
 };
 export async function deliverRevocations(
