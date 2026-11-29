@@ -66,8 +66,12 @@ async function registerComputerTester(page, { home = true, accountOnly = false }
   await expect(account).not.toBeVisible();
   await expect(accountEntry).toHaveAttribute('data-authenticated','true');
   if (!accountOnly) {
+    const creation=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/shell/games');
     await page.getByRole('button', { name: 'Play both sides', exact: true }).click();
-    await expect(page.getByTestId('game-shell')).toBeVisible();
+    const response=await creation;
+    expect(response.status(),`Computer test game creation failed (request ${response.headers()['x-righelt-request-id']||'unavailable'})`).toBe(200);
+    const created=(await response.json()).game;
+    await expect(page.getByTestId('game-shell')).toHaveAttribute('data-game-id',created.id);
     if (home) await page.goto('/#/');
   }
   return username;
