@@ -109,11 +109,16 @@ async function actualStartup({stopAt=null,readyError=null,exitDuringBridge=false
  const events=[],child=fakeChild();let closed=0;
  const connection={url:new URL('http://127.0.0.1:9987'),target:'http://127.0.0.1:45678',async close(){closed++;events.push(['bridge-close']);}};
  const scope={AUTH_READY_TIMEOUT_MS:120000,stopping:false,apiPort:'9987',webPort:'9988',configs:['api.toml','admission.toml','hash.toml'],persist:'/private/state',apiPublicConnection:undefined,
+  fixtureToken:'fixture-token',origin:'https://127.0.0.1:9988',AUTH_PROTOCOL_VERSION:3,
   reserveApiBackendPort:async ports=>{events.push(['reserve',Array.from(ports)]);if(stopAt==='reservation')scope.stopping=true;return 45678;},
   run:(args,options)=>{events.push(['run',Array.from(args),{...options}]);return child;},
   waitForOwnedApiReady:async(c,port,deadline)=>{assert.equal(c,child);events.push(['owned-ready',port,deadline]);if(readyError)throw readyError;},
   ready:async url=>{events.push(['health',url]);if(stopAt==='health')scope.stopping=true;},
-  createPublicApiConnection:async options=>{events.push(['bridge',JSON.parse(JSON.stringify(options))]);if(stopAt==='bridge')scope.stopping=true;if(exitDuringBridge)child.exitCode=1;return connection;},console:{log:x=>events.push(['log',x])},Error};
+  createPublicApiConnection:async options=>{events.push(['bridge',JSON.parse(JSON.stringify(options))]);if(stopAt==='bridge')scope.stopping=true;if(exitDuringBridge)child.exitCode=1;return connection;},
+  authFixtureSqlFor:operation=>`sql:${operation}`,
+  executeFixtureRequest:async options=>events.push(['fixture',JSON.parse(JSON.stringify(options))]),
+  fetch:async(url,options)=>{events.push(['fetch',url,JSON.parse(JSON.stringify(options))]);return{ok:true,json:async()=>({account:{username:'cutover_canary'}})};},
+  console:{log:x=>events.push(['log',x])},Error};
  vm.createContext(scope);let error;
  try{await vm.runInContext('(async()=>{'+startupSource+'})()',scope);}catch(e){error=e;}
  return{events,error,child,closed,scope,connection};
@@ -124,7 +129,12 @@ test('actual Auth startup keeps all multiworker/inspector/config arguments and r
  assert.deepEqual(x.events.filter(e=>e[0]!=='log'),[
   ['reserve',[9987,9988,9997,9998,10088]],
   ['run',['exec','wrangler','dev','--config','api.toml','--config','admission.toml','--config','hash.toml','--local','--port','45678','--inspector-port','9997','--persist-to','/private/state'],{service:'api',captureOutput:true}],
-  ['owned-ready',45678,120000],['health','http://127.0.0.1:45678/api/health'],['bridge',{publicPort:9987,backendPort:45678}],['health','http://127.0.0.1:9987/api/health']]);
+  ['owned-ready',45678,120000],['health','http://127.0.0.1:45678/api/health'],['bridge',{publicPort:9987,backendPort:45678}],['health','http://127.0.0.1:9987/api/health'],
+  ['fixture',{url:'http://127.0.0.1:9987/__righelt_fixture',token:'fixture-token',sql:'sql:/provision-accounts',operation:'stack/provision-accounts'}],
+  ['fetch','http://127.0.0.1:9987/api/auth/register',{method:'POST',headers:{Origin:'https://127.0.0.1:9988','Content-Type':'application/json','X-Righelt-Auth':'1','X-Righelt-Auth-Version':'3'},body:JSON.stringify({username:'cutover_canary',password:'A cutover account test password 482'})}],
+  ['fixture',{url:'http://127.0.0.1:9987/__righelt_fixture',token:'fixture-token',sql:'sql:/prepare-canary',operation:'stack/prepare-canary'}],
+  ['fixture',{url:'http://127.0.0.1:9987/__righelt_fixture',token:'fixture-token',sql:'sql:/launch-coexistence',operation:'stack/launch-coexistence'}],
+  ['fixture',{url:'http://127.0.0.1:9987/__righelt_fixture',token:'fixture-token',sql:'sql:/maintenance-off',operation:'stack/maintenance-off'}]]);
  assert.equal(x.scope.apiPublicConnection,x.connection);assert.equal(x.closed,0);
 });
 
