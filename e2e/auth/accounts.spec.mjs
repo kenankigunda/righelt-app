@@ -57,7 +57,7 @@ async function register(page, username, { gate = false, readRecovery = false } =
       if(readRecovery.released)await readRecovery.released;
       await expect.poll(()=>({recoveryObserved,recoveredReadComplete})).toEqual({recoveryObserved:true,recoveredReadComplete:true});
       await openRecoveredFriendChoice(page);
-    }
+    } else await waitForFriendIntroduction(page);
   }finally{if(readRecovery){page.off('request',trackRead);page.off('requestfailed',failedRead);page.off('response',settledRead);}}
   const play = page.getByRole("button", { name: "Start a friend game", exact: true });
   const retry = page.locator('[data-action="retry-account-continuation"]');
@@ -308,7 +308,7 @@ async function account(page) {
   await expect(dialog(page).getByRole("heading", { name: "Account", exact: true })).toBeVisible();
 }
 
-test("registration preserves the play attempt and the same seat works in another browser", async ({ page, browser }) => {
+test("registration can explicitly start an account Friend game and the same seat works in another browser", async ({ page, browser }) => {
   const username = uniqueName();
   await register(page, username, { gate: true });
   await expect(page.getByTestId("game-shell")).toBeVisible();
