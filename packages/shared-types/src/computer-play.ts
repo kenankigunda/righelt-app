@@ -26,13 +26,18 @@ export const DECEMBER_2026_COMPUTER_MODEL = Object.freeze({
   checkpoint: 'eb0ed08d9206ac7984d89362ed6d75ac22a73d39a0bb6776d176b8a0be95fb4c',
   url: '/computer/models/trained-20261212-0064.onnx', experimental: true,
 });
+export const DECEMBER_13_2026_COMPUTER_MODEL = Object.freeze({
+  id: 'trained-20261213-0064', sha256: 'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e', bytes: 322842,
+  checkpoint: 'ee30bde54a0ac10b134bc6815157734daac112e82c6a5638cd5c2407b694dc9e',
+  url: '/computer/models/trained-20261213-0064.onnx', experimental: true,
+});
 // Parser-compatible mirror of the selected published descriptor. The immutable
 // descriptors below own registry identity and policy, including after rollback.
 // Regenerate these literal fields from the selected descriptor when promoting.
 export const CURRENT_COMPUTER_MODEL = Object.freeze({
-  id: 'trained-20261212-0064', sha256: 'fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544', bytes: 322842,
-  checkpoint: 'eb0ed08d9206ac7984d89362ed6d75ac22a73d39a0bb6776d176b8a0be95fb4c',
-  url: '/computer/models/trained-20261212-0064.onnx', experimental: true,
+  id: 'trained-20261213-0064', sha256: 'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e', bytes: 322842,
+  checkpoint: 'ee30bde54a0ac10b134bc6815157734daac112e82c6a5638cd5c2407b694dc9e',
+  url: '/computer/models/trained-20261213-0064.onnx', experimental: true,
 });
 export const CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
   id: 'candidate-a-20261120-2323', sha256: '1229c22869d8122a5b3b2add4bdd4e0d0e0dcd82df063cf7ff31b20cab179c0e', bytes: 322842,
@@ -64,6 +69,7 @@ export const COMPUTER_MODELS: Readonly<Record<string, ComputerModel>> = Object.f
   [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
   [OCTOBER_2026_COMPUTER_MODEL.id]: OCTOBER_2026_COMPUTER_MODEL,
   [DECEMBER_2026_COMPUTER_MODEL.id]: DECEMBER_2026_COMPUTER_MODEL,
+  [DECEMBER_13_2026_COMPUTER_MODEL.id]: DECEMBER_13_2026_COMPUTER_MODEL,
   [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
   [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
   [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL,
@@ -72,6 +78,7 @@ export const COMPUTER_MODELS: Readonly<Record<string, ComputerModel>> = Object.f
 // default. Retained games keep their model's calculation contract.
 const COMPUTER_MODEL_SEARCH_POLICIES: Readonly<Record<string, typeof FAST_COMPUTER_RESPONSE_POLICY>> = Object.freeze({
   [DECEMBER_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+  [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
 });
 export const computerModelSearchPolicy = (id: string) => Object.hasOwn(COMPUTER_MODEL_SEARCH_POLICIES, id) ? COMPUTER_MODEL_SEARCH_POLICIES[id] : null;
 export const computerModelUpgradeAvailable = (id: string) => id !== CURRENT_COMPUTER_MODEL.id && Object.hasOwn(COMPUTER_MODELS, id);
