@@ -63,6 +63,6 @@ const roomHarness = async () => {
 for(const mode of ['deny','policy-failure','archive-failure']) test(`actual room preserves ${mode} priority and never persists a failed preflight`,async()=>{
   const h=await roomHarness();
   if(mode==='archive-failure')await assert.rejects(h.execute(mode),/archive read failed/);
-  else {const response=await h.execute(mode);assert.equal(response.status,503);assert.equal((await response.json()).error,'temporarily_unavailable');}
+  else {const response=await h.execute(mode);assert.equal(response.status,503);assert.equal((await response.json()).error,mode==='deny'?'maintenance':'temporarily_unavailable');}
   assert.deepEqual(h.db.getGameState('g'),h.before);assert.equal(h.db.getReceipt('g','v2:preflight'),null);
 });

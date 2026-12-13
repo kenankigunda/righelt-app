@@ -53,7 +53,9 @@ for (const width of [390, 480, 481, 768, 1440]) {
     await dialog.screenshot({ path: info.outputPath('account-entry.png') });
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByTestId("home-create-game")).toBeFocused();
+    const accountEntry = page.getByRole('button', { name: 'Account', exact: true });
+    const navigationEntry = page.getByRole('button', { name: 'Open navigation menu', exact: true });
+    await expect(accountEntry.or(navigationEntry)).toBeFocused();
   });
 }
 
@@ -172,7 +174,8 @@ test('Close, Escape and outside clicks dismiss while padding clicks and inside d
   await page.goto('/');
   await openPlaySignIn(page);
   const dialog = page.getByTestId('account-dialog');
-  const play = page.getByTestId("home-create-game");
+  const wideAccount = page.getByRole('button', { name: 'Account', exact: true });
+  const navigationMenu = page.getByRole('button', { name: 'Open navigation menu', exact: true });
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeVisible();
@@ -188,7 +191,7 @@ test('Close, Escape and outside clicks dismiss while padding clicks and inside d
   await expect(dialog).toBeVisible();
   await page.mouse.click(2, 2);
   await expect(dialog).not.toBeVisible();
-  await expect(play).toBeFocused();
+  await expect(wideAccount).toBeFocused();
   await openPlaySignIn(page);
   await dialog.getByRole('button', { name: 'Create account', exact: true }).click();
   const back = dialog.getByRole('button', { name: 'Back to sign in', exact: true });
@@ -197,9 +200,9 @@ test('Close, Escape and outside clicks dismiss while padding clicks and inside d
   await page.setViewportSize({ width: 390, height: 800 });
   await close.click();
   await expect(dialog).not.toBeVisible();
-  await expect(play).toBeFocused();
+  await expect(navigationMenu).toBeFocused();
   await openPlaySignIn(page);
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
-  await expect(play).toBeFocused();
+  await expect(navigationMenu).toBeFocused();
 });

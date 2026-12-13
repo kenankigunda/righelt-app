@@ -7,6 +7,9 @@ import { sanitizeGameResponse } from '../src/auth-game.ts';
 import { withEngineComputationGuard } from '../../game-engine/src/index.ts';
 import {compactHistoryResponse} from '../src/game-room-do.ts';
 
+const guestPolicy = { activated_at:null,maintenance:0,canary_account_id:null,policy_version:3,phase:'guest_only',
+  guest_play_enabled:1,account_play_enabled:0,account_services_available:0,account_launched_at:null,guest_disabled_at:null };
+
 const saved = () => {
   const game = createInitialGame({ gameId: 'game-position', identityId: 'id-owner', selfPlayMode: true });
   game.board.state = JSON.parse(readFileSync('packages/game-engine/test/fixtures/game-loading-rush.json', 'utf8'));
@@ -51,7 +54,7 @@ test('account position projection ignores spoofed roles and strips private invit
 
 test('compacted position reads mark history pending without decoding its payload', async () => {
   const game = saved(), queries = [];
-  const env = { AUTH_ENABLED: 'false', DB: { prepare(sql) {
+  const env = { AUTH_ENABLED: 'false', ACCOUNT_POLICY:guestPolicy, DB: { prepare(sql) {
     queries.push(sql); assert.ok(!/game_payloads|live_game_archives/.test(sql));
     return { bind() { return this; }, async first() {
       return { game_id: game.id, created_at: game.createdAt, updated_at: game.updatedAt,
@@ -68,7 +71,7 @@ test('compacted position reads mark history pending without decoding its payload
 
 test('position route reads durable data without invoking a room or writing', async () => {
   const game = saved(), reads = [];
-  const env = { AUTH_ENABLED: 'false', DB: { prepare(sql) {
+  const env = { AUTH_ENABLED: 'false', ACCOUNT_POLICY:guestPolicy, DB: { prepare(sql) {
     assert.match(sql, /^SELECT /); reads.push(sql);
     return { bind(id) { assert.equal(id, game.id); return this; }, async first() {
       if (!sql.includes("FROM live_games")) return null;

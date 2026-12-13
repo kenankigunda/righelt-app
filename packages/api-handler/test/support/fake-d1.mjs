@@ -37,6 +37,7 @@ export const createFakeD1 = () => {
       state_json: stateJson,
       event_seq: eventSeq,
       gameplay_revision: parsed?.gameplayRevision ?? 0,
+      ownership_mode: parsed?.ownershipMode === "account_v1" ? "account_v1" : "legacy_guest",
     };
   };
 
@@ -49,31 +50,21 @@ export const createFakeD1 = () => {
     });
 
   const filterRowsForHomeQuery = (normalized, params) => {
-    const rows = [...shellGames.values()];
+    let rows = [...shellGames.values()];
     if (normalized.includes("WHERE has_smoke_identity = 1")) {
       return rows.filter((row) => row.has_smoke_identity === 1);
     }
-    if (normalized.includes("WHERE (COALESCE(player1_identity_id, '') = ?1 OR COALESCE(player2_identity_id, '') = ?1)") || normalized.includes("WHERE (player1_identity_id = ?1 OR player2_identity_id = ?1)")) {
-      const identityId = params[0];
-      return rows.filter(
-        (row) =>
-          row.has_smoke_identity === 0 &&
-          (row.player1_identity_id === identityId || row.player2_identity_id === identityId) &&
-          (normalized.includes("outcome_status IN")
-            ? ['p1_win','p2_win','draw'].includes(JSON.parse(row.state_json).board?.state?.outcome?.status)
-            : (JSON.parse(row.state_json).board?.state?.outcome?.status ?? "ongoing") === "ongoing"),
-      );
-    }
-    if (normalized.includes("WHERE (NOT (COALESCE(player1_identity_id, '') = ?1 OR COALESCE(player2_identity_id, '') = ?1)") || normalized.includes("player1_identity_id IS NOT ?1")) {
-      const identityId = params[0];
-      return rows.filter(
-        (row) =>
-          row.has_smoke_identity === 0 &&
-          ((row.player1_identity_id !== identityId && row.player2_identity_id !== identityId) ||
-           ((JSON.parse(row.state_json).board?.state?.outcome?.status ?? "ongoing") !== "ongoing" &&
-            (!normalized.includes("outcome_status IN") || !['p1_win','p2_win','draw'].includes(JSON.parse(row.state_json).board?.state?.outcome?.status)))),
-      );
-    }
+    const identityId = params[0];
+    const ownership = normalized.includes("ownership_mode = 'account_v1'") ? "account_v1" : "legacy_guest";
+    rows = rows.filter((row) => row.has_smoke_identity === 0 && row.ownership_mode === ownership);
+    const status = (row) => JSON.parse(row.state_json).board?.state?.outcome?.status ?? row.outcome_status ?? "ongoing";
+    const owned = (row) => row.player1_identity_id === identityId || row.player2_identity_id === identityId;
+    if (normalized.includes("outcome_status IN") && !normalized.includes("player1_identity_id IS NOT ?1"))
+      return rows.filter((row) => owned(row) && ['p1_win','p2_win','draw'].includes(status(row)));
+    if (normalized.includes("outcome_status = 'ongoing'") && !normalized.includes("player1_identity_id IS NOT ?1"))
+      return rows.filter((row) => owned(row) && status(row) === "ongoing");
+    if (normalized.includes("player1_identity_id IS NOT ?1"))
+      return rows.filter((row) => !owned(row) || (status(row) !== "ongoing" && !['p1_win','p2_win','draw'].includes(status(row))));
     return rows;
   };
 
@@ -192,7 +183,18 @@ export const createFakeD1 = () => {
       },
       async run() { return statement.executeRun(); },
       executeFirst() {
-        if (normalized.startsWith("SELECT activated_at,maintenance,canary_account_id FROM account_cutover")) return {activated_at:null,maintenance:0,canary_account_id:null};
+        if (normalized.startsWith("SELECT activated_at,maintenance,canary_account_id")) return {
+          activated_at:null,
+          maintenance:0,
+          canary_account_id:null,
+          policy_version:3,
+          phase:'guest_only',
+          guest_play_enabled:1,
+          account_play_enabled:0,
+          account_services_available:0,
+          account_launched_at:null,
+          guest_disabled_at:null,
+        };
         reads.push({ query: normalized, params: [...params] });
         if (normalized.includes("json_extract(payload_json, '$.targetDecisionId')")) return structuredClone([...archive.values()].filter(row => row.game_id === params[0] && JSON.parse(row.payload_json).kind === 'finalization' && JSON.parse(row.payload_json).targetDecisionId === params[1]).sort((a,b) => b.event_seq - a.event_seq || b.event_ordinal - a.event_ordinal)[0] ?? null);
         if (normalized.includes('FROM live_decision_archive')) return structuredClone(archive.get(JSON.stringify(params.slice(0,2))) ?? null);
@@ -278,6 +280,7 @@ export const createFakeD1 = () => {
               state_json: row.state_json,
               event_seq: row.event_seq ?? 0,
               gameplay_revision: row.gameplay_revision ?? 0,
+              ...(normalized.includes(", ownership_mode") ? { ownership_mode: row.ownership_mode } : {}),
             }));
           return { results };
         }

@@ -7,7 +7,8 @@ import { localHttpsEnvironment } from "./local-https.mjs";
 import { spawnAuthStackCommand, stopAuthStackCommand } from "./auth-stack-process.mjs";
 import { authFixtureWorkerSource } from './auth-fixture-worker.mjs';
 import { executeFixtureRequest } from "./auth-fixture-request.mjs";
-import { createAuthFixtureControl } from "./auth-fixture-control.mjs";
+import { createAuthFixtureControl, authFixtureSqlFor } from "./auth-fixture-control.mjs";
+import { AUTH_PROTOCOL_VERSION } from "../packages/shared-types/src/auth-policy.js";
 import { createServer } from "node:http";
 import { get } from "node:https";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
@@ -174,6 +175,23 @@ try {
   }
   console.log(`[auth-e2e] owned public API bridge ${connection.url.origin} -> ${connection.target}`);
   await ready(`http://127.0.0.1:${apiPort}/api/health`);
+  await executeFixtureRequest({
+    url:`http://127.0.0.1:${apiPort}/__righelt_fixture`,token:fixtureToken,
+    sql:authFixtureSqlFor("/provision-accounts"),operation:"stack/provision-accounts",
+  });
+  const registerCanary = await fetch(`http://127.0.0.1:${apiPort}/api/auth/register`, {
+    method:"POST",
+    headers:{Origin:origin,"Content-Type":"application/json","X-Righelt-Auth":"1","X-Righelt-Auth-Version":String(AUTH_PROTOCOL_VERSION)},
+    body:JSON.stringify({username:"cutover_canary",password:"A cutover account test password 482"}),
+  });
+  if (!registerCanary.ok || (await registerCanary.json()).account?.username !== "cutover_canary")
+    throw new Error("Could not provision the local coexistence canary");
+  for (const operation of ["/prepare-canary","/launch-coexistence","/maintenance-off"]) {
+    await executeFixtureRequest({
+      url:`http://127.0.0.1:${apiPort}/__righelt_fixture`,token:fixtureToken,
+      sql:authFixtureSqlFor(operation),operation:`stack${operation}`,
+    });
+  }
   // Test-runner-only loopback control; never exposed through Pages or application routes.
   // Fixed SQL operations only, rejecting browser-origin requests. This is not an auth bypass.
   control = createServer(createAuthFixtureControl((sql, operation) => executeFixtureRequest({

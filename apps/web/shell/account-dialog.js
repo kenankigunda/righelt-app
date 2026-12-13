@@ -308,7 +308,19 @@ export const createAccountDialog = ({
     clearChallenge();
     entryAnimation?.cancel();entryAnimation = null;
     const action = trigger?.closest?.("[data-action]")?.getAttribute("data-action");
-    const resolveSource = () => trigger?.isConnected ? trigger : action ? document.querySelector(`[data-action="${CSS.escape(action)}"]`) : document.querySelector('[data-action="account-open"]');
+    const focusableSource = candidate => candidate?.isConnected
+      && !candidate.disabled
+      && (candidate.tabIndex == null || candidate.tabIndex >= 0)
+      && !candidate.closest?.('[inert],[hidden],[aria-hidden="true"]')
+      && candidate.getClientRects?.().length ? candidate : null;
+    const visibleActionSource = value => {
+      const escaped = globalThis.CSS?.escape?.(value) ?? String(value).replace(/["\\]/g, "\\$&");
+      return [...(document.querySelectorAll?.(`[data-action="${escaped}"]`) ?? [])].find(focusableSource) || null;
+    };
+    const resolveSource = () => focusableSource(trigger)
+      || (action ? visibleActionSource(action) : null)
+      || visibleActionSource('account-open')
+      || visibleActionSource('toggle-header-menu');
     releaseScroll?.();releaseScroll = null;
     if (!discard && !isSettings()) animateOverlayExit(dialog, resolveSource());
     // A nonmodal flyout can be left while its exit finishes. Native close
@@ -320,7 +332,13 @@ export const createAccountDialog = ({
     if (document.documentElement?.dataset) document.documentElement.dataset.accountFlyout = "false";
     onLayoutChange();
     dialog.replaceChildren();
-    (outsideFocus?.isConnected && !outsideFocus.disabled ? outsideFocus : resolveSource())?.focus?.({preventScroll:true});
+    // Closing can synchronously request a responsive header render. The app
+    // deliberately performs that render in a microtask so native dialog focus
+    // restoration completes first. Restore focus after that render as well,
+    // otherwise a narrow-layout header can replace the button we just focused.
+    queueMicrotask(() => {
+      (outsideFocus?.isConnected && !outsideFocus.disabled ? outsideFocus : resolveSource())?.focus?.({preventScroll:true});
+    });
     return true;
   };
   const open = (next = "login", intent = null, source = null) => {

@@ -52,11 +52,11 @@ test("origin, method, unknown endpoint and query parameters remain fail closed",
   }
 });
 
-test("activation retains fixed SQL and never retries busy", async () => {
-  const sql = "UPDATE account_cutover SET activated_at=COALESCE(activated_at,CAST(unixepoch('subsec')*1000 AS INTEGER)),maintenance=1,canary_account_id=(SELECT account_id FROM accounts WHERE username_canonical='cutover_canary') WHERE singleton=1";
+test("canary preparation retains fixed SQL and never retries busy", async () => {
+  const sql = "UPDATE account_cutover SET maintenance=1,account_play_enabled=1,account_services_available=1,canary_account_id=(SELECT account_id FROM accounts WHERE username_canonical='cutover_canary') WHERE singleton=1 AND phase='guest_only'";
   const executed = [];
   const handler = createAuthFixtureControl(async value => { executed.push(value); throw busyError(); }, { sleep: async () => assert.fail("must not retry activation") });
-  const res = response(); await handler(request("/activate-cutover"), res);
+  const res = response(); await handler(request("/prepare-canary"), res);
   assert.deepEqual(executed, [sql]); assert.equal(res.status, 500);
 });
 
@@ -64,7 +64,7 @@ for (const [url, value] of [["/maintenance-on", 1], ["/maintenance-off", 0]]) te
   const executed = [], delays = [];
   const handler = createAuthFixtureControl(async sql => { executed.push(sql); if (executed.length < 3) throw busyError(); }, { sleep: async ms => delays.push(ms) });
   const res = response(); await handler(request(url), res);
-  assert.deepEqual(executed, Array(3).fill(`UPDATE account_cutover SET maintenance=${value} WHERE singleton=1 AND activated_at IS NOT NULL`));
+  assert.deepEqual(executed, Array(3).fill(value ? `UPDATE account_cutover SET maintenance=1 WHERE singleton=1` : `UPDATE account_cutover SET maintenance=0 WHERE singleton=1 AND phase='coexistence'`));
   assert.deepEqual(delays, [250, 500]);
   assert.equal(res.status, 200);
 });

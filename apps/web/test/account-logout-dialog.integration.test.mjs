@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAccountController, LOGOUT_PENDING_KEY } from "../shell/account-controller.js";
 import { createAccountDialog } from "../shell/account-dialog.js";
+import { accountBootstrap } from "./account-policy-fixture.mjs";
 
 // Minimal DOM boundary: execute the production dialog handlers/controller,
 // without duplicating their flow or transition decisions. Native DOM proof is E2E.
@@ -37,7 +38,7 @@ async function fixture() {
     document: dom.document, eventTarget: new EventTarget(), channelFactory: null,
     storage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
     fetcher: async url => {
-      if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("/logout")) { reached(); await held; session = { authenticated: false }; }
       return Response.json({ ok: true, ...session });
     },

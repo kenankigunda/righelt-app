@@ -90,6 +90,7 @@ for (const compression of [false,true]) test(`format=${compression ? "gzip" : "J
     await db.batch(backfillBatch()); await db.batch(backfillBatch());
     assert.equal((await db.prepare("SELECT outcome FROM live_command_receipts WHERE client_command_id=?").bind(command.clientCommandId).first()).outcome, "accepted");
     assert.ok(await db.prepare("SELECT * FROM live_legacy_command_tombstones WHERE client_command_id='legacy-trimmed'").first());
+    await db.prepare("INSERT INTO storage_lifecycle_permits(game_id,operation,event_seq,valid) SELECT game_id,'archive',event_seq,1 FROM live_games WHERE game_id='runtime-game'").run();
     await db.prepare("DELETE FROM live_games WHERE game_id='runtime-game'").run();
     assert.equal(await db.prepare("SELECT * FROM live_command_receipts WHERE client_command_id=?").bind(command.clientCommandId).first(), null);
     assert.equal(await db.prepare("SELECT * FROM live_legacy_command_tombstones WHERE client_command_id='legacy-trimmed'").first(), null);

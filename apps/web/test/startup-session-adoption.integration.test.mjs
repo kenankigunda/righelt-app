@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { createAccountController, safeAccountIntent } from '../shell/account-controller.js';
 import { createShellStoryDialog } from '../shell/shell-story-dialog.js';
+import { guestBootstrap } from './account-policy-fixture.mjs';
 
 // An explicit immutable source copy permits failing-first proof without
 // replacing the candidate's working tree. CI always uses its actual app source.
@@ -68,7 +69,7 @@ function fixture() {
         bootstrap.push({ resolve, signal: init.signal });
         // A redundant third bootstrap must actually settle and trigger the
         // real controller's guest retirement, not merely fail a call count.
-        if (bootstrap.length > 2) resolve(Response.json({ authProtocolVersion: 2, accountsRequired: false }));
+        if (bootstrap.length > 2) resolve(Response.json(guestBootstrap()));
         return promise;
       }
       assert.equal(url, '/api/shell/games');
@@ -143,7 +144,7 @@ test('queued startup retry preserves a Friend introduction after the create gate
     const create = f.context.create();
     assert.equal(f.bootstrap.length, 2);
     assert.equal(f.element.open, false);
-    f.bootstrap[1].resolve(Response.json({ authProtocolVersion: 2, accountsRequired: false }));
+    f.bootstrap[1].resolve(Response.json(guestBootstrap()));
     await create;
     const dialog = f.element, focus = f.document.activeElement;
     assert.equal(dialog.open, true);

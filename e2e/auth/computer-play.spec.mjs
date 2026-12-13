@@ -54,23 +54,24 @@ async function waitForInitialComputerControl(page, initial, acquisition) {
 async function registerComputerTester(page, { home = true, accountOnly = false } = {}) {
   expect((await fetch(`${AUTH_CONTROL_ORIGIN}/reset-limits`, { method: 'POST' })).ok).toBe(true);
   await page.goto('/');
-  let accountEntry;
-  if (accountOnly) {
-    await waitForAccountStartup(page);
-    accountEntry = await revealAccountEntry(page);
-    await accountEntry.click();
-  } else await page.getByRole('button', { name: 'Play both sides', exact: true }).click();
+  await waitForAccountStartup(page);
+  const accountEntry = await revealAccountEntry(page);
+  await accountEntry.click();
   const account = page.getByTestId('account-dialog');
   await account.getByRole('button', { name: 'Create account', exact: true }).click();
   const username=`Computer_${Date.now().toString(36)}`;
   await account.getByLabel('Username', { exact: true }).fill(username);
   await account.getByLabel('Password', { exact: true }).fill('A computer play password 482');
   await account.getByRole('button', { name: 'Create account & continue', exact: true }).click();
-  if (accountOnly) {
-    await expect(account).not.toBeVisible();
-    await expect(accountEntry).toHaveAttribute('data-authenticated','true');
-  } else {
-    await expect(page.getByTestId('game-shell')).toBeVisible();
+  await expect(account).not.toBeVisible();
+  await expect(accountEntry).toHaveAttribute('data-authenticated','true');
+  if (!accountOnly) {
+    const creation=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/shell/games');
+    await page.getByRole('button', { name: 'Play both sides', exact: true }).click();
+    const response=await creation;
+    expect(response.status(),`Computer test game creation failed (request ${response.headers()['x-righelt-request-id']||'unavailable'})`).toBe(200);
+    const created=(await response.json()).game;
+    await expect(page.getByTestId('game-shell')).toHaveAttribute('data-game-id',created.id);
     if (home) await page.goto('/#/');
   }
   return username;
@@ -101,7 +102,7 @@ test('ordinary computer play records real worker evidence, preserves private not
   const humanName = created.player1.profile.displayName || created.player1.profile.username;
   await switchGamePanel(page,'players');
   const humanReference=page.getByTestId('participant-player-1').locator('.participant-profile');
-  await expect(humanReference.locator('.player-name')).toHaveText(humanName);
+  await expect(humanReference.locator('.player-name')).toHaveText('You');
   await expect(humanReference).toHaveAccessibleName(`${humanName}, you, Red, Connected`);
   await expect(humanReference.locator('.player-name')).toHaveCSS('color','rgb(194, 69, 47)');
   await expect(page.getByTestId('participant-player-2').locator('.player-name')).toHaveText('Babs');

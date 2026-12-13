@@ -16,7 +16,7 @@ export async function selectRecordedUndoMove(row,move){
   const moveNumber=(await row.getAttribute('aria-label'))?.match(/ · Move (\d+):/);
   expect(moveNumber).not.toBeNull();
   await expect(page.locator('#shell-board-turn-indicator')).toHaveText(`Move ${moveNumber[1]}`);
-  await expect(page.locator('#shell-game-alerts [data-alert-stack-card].is-active [data-board-context] .board-context-content')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Board context',exact:true}).locator('.board-context-content')).toBeVisible();
   expect(move?.snapshot?.pieces?.length).toBeGreaterThan(0);
   await expect(row).toHaveAttribute('data-move-id',move.moveId);
   const board=page.getByTestId('game-board');await expect(board).toBeVisible();
@@ -42,7 +42,10 @@ export async function undoWithHeldReceipt(page,{gameId,targetMove,guest=true,bef
    const response=await route.request().response();
    if(!response){
     const failure=route.request().failure()?.errorText;
-    expect(failure).toBe('net::ERR_ABORTED');
+    const engine=page.context().browser()?.browserType().name();
+    const expectedCancellation={chromium:'net::ERR_ABORTED',firefox:'NS_BINDING_ABORTED',webkit:'cancelled'}[engine];
+    expect(expectedCancellation,`Unsupported native cancellation contract for ${engine}`).toBeTruthy();
+    expect(failure).toBe(expectedCancellation);
     attempts.push({clientCommandId:body.clientCommandId,status:null,failure});
     return;
    }

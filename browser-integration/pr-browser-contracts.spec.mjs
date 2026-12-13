@@ -95,7 +95,7 @@ test("production account authority retires before cross-tab rehydration", async 
       globalThis.authorityController = createAccountController({
         fetcher: async (url) => Response.json(
           url.endsWith("/bootstrap")
-            ? { authProtocolVersion: 2, accountsRequired: true }
+            ? { authProtocolVersion: 3, playProtocolVersion: 3, phase: "coexistence", guestPlayEnabled: true, accountPlayEnabled: true, accountServicesAvailable: true, maintenance: false }
             : { ok: true, ...session },
         ),
         onTransition: (state) => globalThis.authorityTransitions.push(state),

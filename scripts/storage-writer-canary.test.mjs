@@ -51,7 +51,7 @@ for(const fault of ['before arrival','after creation'])test(`operator resumes a 
  const fetcher=async(url,init={})=>{
   const route=new URL(url).pathname;
   if(route==='/deploy-meta.json')return response({commitSha:revision});
-  if(route==='/api/shell/bootstrap')return response({storageGeneration:'generation',maintenance:false,accountsRequired:false});
+  if(route==='/api/shell/bootstrap')return response({storageGeneration:'generation',maintenance:false,phase:'guest_only',guestPlayEnabled:true,accountPlayEnabled:false,accountServicesAvailable:false});
   if(route==='/api/shell/games'){
    const body=JSON.parse(init.body);creates.push(body);
    if(!lost&&body.gameId===recorded.gameId){lost=true;if(fault==='before arrival')throw Error('create response lost');}
@@ -92,7 +92,7 @@ for(const checkpoint of ['lost reply','settled receipt'])test(`global verificati
  const fetcher=async(url,init={})=>{
   const route=new URL(url).pathname;
   if(route==='/deploy-meta.json')return response({commitSha:revision});
-  if(route==='/api/shell/bootstrap')return response({storageGeneration:'generation',maintenance:false,accountsRequired:false});
+  if(route==='/api/shell/bootstrap')return response({storageGeneration:'generation',maintenance:false,phase:'guest_only',guestPlayEnabled:true,accountPlayEnabled:false,accountServicesAvailable:false});
   const parts=route.split('/'),game=games.get(parts[4]);assert.ok(game,'only recorded games are addressed');
   if(init.method!=='POST')return response({game});
   const body=JSON.parse(init.body);

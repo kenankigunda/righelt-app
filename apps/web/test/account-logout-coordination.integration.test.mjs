@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAccountController } from "../shell/account-controller.js";
+import { accountBootstrap } from "./account-policy-fixture.mjs";
 
 const deferred = () => {
   let resolve;
@@ -22,7 +23,7 @@ for (const denied of [false, true]) test(`a queued peer cannot revoke a newly si
     locks: { request: async (_name, _options, work) => { await gate.promise; return work(); } },
     channelFactory: () => channel = { onmessage: null, postMessage() {}, close() {} },
     fetcher: async (url, init) => {
-      if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("/logout")) calls.push(init);
       return Response.json({ ok: true, ...session });
     },
@@ -53,7 +54,7 @@ test("the explicit logout owner still revokes the actual cookie after partial cr
     storage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
     eventTarget: null, document: null, channelFactory: null,
     fetcher: async (url, init) => {
-      if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("/logout")) { contexts.push(init.headers["X-Righelt-Session"]); session = { authenticated: false }; }
       return Response.json({ ok: true, ...session });
     },
@@ -64,7 +65,7 @@ test("the explicit logout owner still revokes the actual cookie after partial cr
     await client.logout();
     assert.deepEqual(contexts, ["b".repeat(64)]);
     assert.equal(client.snapshot().pendingLogout, false);
-    assert.equal(client.canPlay(), false);
+    assert.equal(client.canPlay(), true);
   } finally { client.destroy(); }
 });
 
@@ -75,7 +76,7 @@ test("an unrecognized session response cannot complete logout", async () => {
     storage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
     eventTarget: null, document: null, channelFactory: null,
     fetcher: async url => {
-      if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("/logout")) logouts++;
       return Response.json(invalid ? { ok: true } : account("a"));
     },
@@ -96,7 +97,7 @@ test("an old completion cannot clear a newer explicit logout when storage is den
     eventTarget: null, document: null,
     channelFactory: () => channel = { onmessage: null, postMessage() {}, close() {} },
     fetcher: async (url, init) => {
-      if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
       if (url.endsWith("/logout")) {
         signal = init.signal; started.resolve(); await held.promise;
         session = { authenticated: false };
@@ -114,7 +115,7 @@ test("an old completion cannot clear a newer explicit logout when storage is den
     assert.equal(client.canPlay(), false);
     held.resolve(); await pending;
     assert.equal(client.snapshot().pendingLogout, false);
-    assert.equal(client.canPlay(), false);
+    assert.equal(client.canPlay(), true);
   } finally { held.resolve(); await pending; client.destroy(); }
 });
 
@@ -127,7 +128,7 @@ for (const cancellation of ["deadline", "destroy"]) test(`queued logout cannot d
     locks: { request: async (_name, _options, work) => { await gate.promise; return work(); } },
     logoutTimers: { setTimeout(callback) { deadline = callback; return 1; }, clearTimeout() {} },
     fetcher: async url => {
-      if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+      if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
       calls.push(url); return Response.json(account("a"));
     },
   });
@@ -162,7 +163,7 @@ test("cross-tab logout completes its body and retirement before another tab can 
     return peer;
   };
   const fetcher = async (url, init = {}) => {
-    if (url.endsWith("/bootstrap")) return Response.json({ authProtocolVersion: 2, accountsRequired: true });
+    if (url.endsWith("/bootstrap")) return Response.json(accountBootstrap());
     if (url.endsWith("/logout")) {
       calls.push(init.signal);
       session = { authenticated: false };
@@ -190,7 +191,7 @@ test("cross-tab logout completes its body and retirement before another tab can 
     assert.equal(calls[0].aborted, false);
     assert.equal(a.snapshot().pendingLogout, false);
     assert.equal(b.snapshot().pendingLogout, false);
-    assert.equal(a.canPlay(), false);
-    assert.equal(b.canPlay(), false);
+    assert.equal(a.canPlay(), true);
+    assert.equal(b.canPlay(), true);
   } finally { body.resolve({ ok: true }); a.destroy(); b.destroy(); }
 });

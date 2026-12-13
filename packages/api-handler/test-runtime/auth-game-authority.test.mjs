@@ -180,11 +180,12 @@ test(
       const a = await seed("alice", 1),
         a2 = await seed("alice", 2),
         b = await seed("bobby", 3);
+      await db.prepare("UPDATE account_cutover SET phase='coexistence',account_play_enabled=1,account_services_available=1,canary_account_id='alice',account_launched_at=1 WHERE singleton=1").run();
       const headers = (actor) => ({
         Origin: "https://test",
         "Content-Type": "application/json",
         "X-Righelt-Auth": "1",
-        "X-Righelt-Auth-Version": "2",
+        "X-Righelt-Auth-Version": "3",
         ...(actor
           ? {
               Cookie: `__Host-righelt_session=${actor.token}`,
@@ -193,9 +194,16 @@ test(
           : {}),
       });
       const call = async (route, actor, body, extra = {}) => {
+        const requestHeaders = { ...headers(actor), ...extra };
+        if (extra["x-test-disabled"]) {
+          delete requestHeaders["X-Righelt-Auth"];
+          delete requestHeaders["X-Righelt-Auth-Version"];
+          delete requestHeaders["X-Righelt-Session"];
+          delete requestHeaders.Cookie;
+        }
         const response = await runtime.dispatchFetch(`https://test${route}`, {
           method: body === undefined ? "GET" : "POST",
-          headers: { ...headers(actor), ...extra },
+          headers: requestHeaders,
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
         return {
@@ -444,6 +452,7 @@ test(
       const rollback = JSON.parse((await state()).state_json);
       rollback.id = "rollback";
       delete rollback.ownershipMode;
+      await db.prepare("INSERT INTO account_game_write_permits(permit_id,game_id,actor_id,valid) VALUES('rollback-seed','rollback','alice',1)").run();
       await db
         .prepare(
           "INSERT INTO live_games(game_id,created_at,updated_at,latest_activity_at,state_json,event_seq,gameplay_revision,ownership_mode) VALUES(?1,?2,?3,?3,?4,0,0,'account_v1')",
@@ -455,6 +464,7 @@ test(
           JSON.stringify(rollback),
         )
         .run();
+      await db.prepare("DELETE FROM account_game_write_permits WHERE permit_id='rollback-seed'").run();
       const rollbackRead = await call(
         "/api/shell/games/rollback?identityId=alice",
         null,
@@ -554,7 +564,7 @@ test(
       );
       const raceActor = await seed("alice", 4);
       const admission = await runtime.dispatchFetch(
-        `https://test/direct/ws?authProtocolVersion=2&sessionContext=${raceActor.context}&sessionId=race&lastEventSeq=0`,
+        `https://test/direct/ws?authProtocolVersion=3&sessionContext=${raceActor.context}&sessionId=race&lastEventSeq=0`,
         {
           headers: {
             ...headers(raceActor),
@@ -579,7 +589,7 @@ test(
 
       const connect = async (actor) => {
         const response = await runtime.dispatchFetch(
-          `https://test/direct/ws?authProtocolVersion=2&sessionContext=${actor?.context ?? ""}&sessionId=s${sockets.length}&lastEventSeq=0`,
+          `https://test/direct/ws?authProtocolVersion=3&sessionContext=${actor?.context ?? ""}&identityId=${actor?.id ?? "signed-out-viewer"}&sessionId=s${sockets.length}&lastEventSeq=0`,
           {
             headers: {
               ...headers(actor),
@@ -588,7 +598,7 @@ test(
             },
           },
         );
-        assert.equal(response.status, 101);
+        assert.equal(response.status, 101, response.status === 101 ? "" : await response.clone().text());
         const socket = response.webSocket,
           messages = [];
         socket.addEventListener("message", (e) =>
@@ -599,6 +609,9 @@ test(
         await eventually(() => messages.length);
         return { socket, messages };
       };
+      const socketPolicy = await db.prepare("SELECT phase,account_play_enabled,account_services_available,maintenance FROM account_cutover WHERE singleton=1").first();
+      assert.deepEqual(socketPolicy,{phase:"coexistence",account_play_enabled:1,account_services_available:1,maintenance:0});
+      assert.equal((await call("/direct/live",a,{}, {"x-game-id":"g"})).status,200);
       const player = await connect(a),
         spectator = await connect(null);
       assert.equal(player.messages[0].game.canRecordMove, true);

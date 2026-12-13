@@ -12,14 +12,18 @@ test('unfinished own decisions precede opponent decisions before pagination; fin
  try{const params={identityId:'me',section:'my',debug:false,page:0,pageSize:1};assert.equal(await countHomeSectionGames(env,params),4);const ids=[];for(let page=0;page<4;page++)ids.push((await listHomeSectionGameProjectionPage(env,{...params,page}))[0].id);assert.deepEqual(ids,['retreat','a','b','waiting']);assert.equal(await countHomeSectionGames(env,{...params,section:'other'}),0);assert.equal(await countHomeSectionGames(env,{...params,section:'completed'}),1);}finally{sql.close();}
 });
 
-test('account home separates legacy and completed games without losing them',async()=>{
+test('account and guest homes expose only their session-selected homogeneous mode',async()=>{
  const sql=makeDb();
+ sql.prepare("INSERT INTO accounts(account_id,username,username_canonical,display_name,created_at,password_hash) VALUES ('me','tester','tester','Tester',1,'hash')").run();
+ sql.prepare("UPDATE account_cutover SET phase='coexistence',account_play_enabled=1,account_services_available=1,account_launched_at=1,canary_account_id='me'").run();
  for(const [id,mode,done] of [['active','account_v1',false],['finished','account_v1',true],['legacy','legacy_guest',false]]){
   const game=createInitialGame({gameId:id,identityId:'me',selfPlayMode:false});if(done)game.board.state.outcome={status:'p1_win',reason:'commander_unsupplied'};
+  if(mode==='account_v1')sql.prepare("INSERT INTO account_game_write_permits(permit_id,game_id,actor_id,valid) VALUES (?,?,?,1)").run(`permit-${id}`,id,'me');
   sql.prepare('INSERT INTO live_games(game_id,created_at,updated_at,latest_activity_at,player1_identity_id,player2_identity_id,has_smoke_identity,state_json,event_seq,gameplay_revision,ownership_mode,outcome_status,next_actor_identity_id) VALUES (?,?,?,?,?,?,0,?,0,0,?,?,?)').run(id,'2026-10-04','2026-10-04','2026-10-04','me','them',JSON.stringify(game),mode,done?'p1_win':'ongoing','me');
+  if(mode==='account_v1')sql.prepare('DELETE FROM account_game_write_permits WHERE game_id=?').run(id);
  }
  const env={AUTH_ENABLED:'true',DB:{prepare:q=>({bind:(...args)=>({all:async()=>({results:sql.prepare(q).all(...args)}),first:async()=>sql.prepare(q).get(...args)})})}};
- try{const params={identityId:'me',section:'my',debug:false,page:0,pageSize:10};assert.equal(await countHomeSectionGames(env,params),1);assert.deepEqual((await listHomeSectionGameProjectionPage(env,params)).map(g=>g.id),['active']);assert.equal(await countHomeSectionGames(env,{...params,section:'other'}),1);assert.deepEqual((await listHomeSectionGameProjectionPage(env,{...params,section:'other'})).map(g=>g.id),['legacy']);assert.deepEqual((await listHomeSectionGameProjectionPage(env,{...params,section:'completed'})).map(g=>g.id),['finished']);}finally{sql.close();}
+ try{const params={identityId:'me',section:'my',debug:false,page:0,pageSize:10};assert.equal(await countHomeSectionGames(env,params),1);assert.deepEqual((await listHomeSectionGameProjectionPage(env,params)).map(g=>g.id),['active']);assert.equal(await countHomeSectionGames(env,{...params,section:'other'}),0);assert.deepEqual((await listHomeSectionGameProjectionPage(env,{...params,section:'other'})).map(g=>g.id),[]);assert.deepEqual((await listHomeSectionGameProjectionPage(env,{...params,section:'completed'})).map(g=>g.id),['finished']);const guestEnv={...env,AUTH_ENABLED:'false'};assert.deepEqual((await listHomeSectionGameProjectionPage(guestEnv,params)).map(g=>g.id),['legacy']);assert.deepEqual((await listHomeSectionGameProjectionPage(guestEnv,{...params,section:'completed'})).map(g=>g.id),[]);}finally{sql.close();}
 });
 
 function makeDb(){const sql=new DatabaseSync(':memory:');const dir=new URL('../../../db/migrations/',import.meta.url);for(const file of readdirSync(dir).filter(n=>n.endsWith('.sql')).sort())sql.exec(readFileSync(new URL(file,dir),'utf8'));return sql;}

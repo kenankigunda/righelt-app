@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {AUTH_CONTROL_ORIGIN} from './fixture.mjs';
-import {enterUsername,signOutAndOpenSignIn,waitForAccountStartup} from './helpers.mjs';
+import {enterUsername,openPlaySignIn,signOutAndOpenSignIn,waitForAccountStartup} from './helpers.mjs';
 import {readProjectedGame,waitForOpponentReady} from '../support/computer-projection.mjs';
 import {isOperationRequest,operationValues} from '../support/shared-request.mjs';
 
@@ -12,12 +12,13 @@ test('same-tab relogin cannot reuse the old lease and Resume here acknowledges f
  expect((await fetch(`${AUTH_CONTROL_ORIGIN}/reset-limits`,{method:'POST'})).ok).toBe(true);
  const username=`Lease_${Date.now().toString(36)}`,password='A local lease recovery password 482';
  await page.goto('/');await waitForAccountStartup(page);
- await page.getByRole('button',{name:'Play both sides',exact:true}).click();
+ await openPlaySignIn(page);
  const dialog=page.getByTestId('account-dialog');
  await dialog.getByRole('button',{name:'Create account',exact:true}).click();
  await enterUsername(page,username);await dialog.getByLabel('Password',{exact:true}).fill(password);
- const creation=page.waitForResponse(createsGame);
  await dialog.getByRole('button',{name:'Create account & continue',exact:true}).click();
+ const creation=page.waitForResponse(createsGame);
+ await page.getByRole('button',{name:'Play both sides',exact:true}).click();
  const registered=await creation;expect(registered.ok()).toBe(true);
  await expect(page.getByTestId('game-shell')).toHaveAttribute('data-game-id',(await registered.json()).game.id);
  await page.evaluate(()=>{location.hash='#/';});await waitForAccountStartup(page);

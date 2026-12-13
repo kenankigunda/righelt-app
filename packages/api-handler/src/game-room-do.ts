@@ -9,7 +9,7 @@ import { COMPUTER_CAPABILITIES, COMPUTER_LIMITS, changeComputerControl, computer
 import { STORAGE_POLICY, STORAGE_GENERATION_HEADER } from "../../shared-types/src/storage-policy";
 import { storageRoomName } from "./storage-generation";
 import { archiveRow, beginArchive, captureArchiveStep, pruneArchivedEvidence, restoreArchiveStep, saveArchivedView } from "./storage-archive";
-import { withCutoverPolicy, maintenanceAllowed, cutoverWritePermit } from './account-cutover';
+import { withCutoverPolicy, maintenanceAllowed, cutoverWritePermit, accountPlayAllowed, guestPlayAllowed, playPolicySnapshot } from './account-cutover';
 import { beginPersistencePreflight } from './persistence-preflight';
 import { assertStorageGeneration } from './storage-generation';
 import { enrichAccountNames } from './account-profiles';
@@ -391,15 +391,18 @@ export class GameRoomDO {
             return response;
           }
           const original = await response.json() as Record<string, unknown>;
-          const body = authActive(this.env) ? await enrichAccountNames(original, this.env.DB as unknown as AuthDatabase) : original;
+          const accountGame = (original.game as {ownershipMode?:string} | undefined)?.ownershipMode === "account_v1";
+          const body = accountGame ? await enrichAccountNames(original, this.env.DB as unknown as AuthDatabase) : original;
           // Recheck after enrichment before personalized output, including existing receipts.
           if (this.requestAuthority && !await currentGameAuthority(this.env, this.requestAuthority)) {
             throw new AuthProblem("session_changed", 409);
           }
           this.env = await withCutoverPolicy(this.env);
-          const accountGame = (body.game as {ownershipMode?:string} | undefined)?.ownershipMode === "account_v1";
-          const safe = authActive(this.env) || accountGame ? sanitizeGameResponse(body, this.requestAuthority, !authActive(this.env) || !maintenanceAllowed(this.env,this.requestAuthority?.accountId)) : body;
-          if (authActive(this.env)) safe.authProtocolVersion = AUTH_PROTOCOL_VERSION;
+          const crossModeGuest = !accountGame && Boolean(this.requestAuthority);
+          const safe = accountGame || crossModeGuest
+            ? sanitizeGameResponse(body, accountGame ? this.requestAuthority : null, crossModeGuest || !authActive(this.env) || !maintenanceAllowed(this.env,this.requestAuthority?.accountId))
+            : body;
+          if (accountGame) safe.authProtocolVersion = AUTH_PROTOCOL_VERSION;
           return json(request.headers.get(LIVE_HISTORY.requestHeader) === LIVE_HISTORY.requestValue ? compactHistoryResponse(safe) : safe, response.status, response.headers);
         } finally {
           this.requestAuthority = null;
@@ -421,7 +424,8 @@ export class GameRoomDO {
     this.requestIdentity = asIdentity(url.searchParams.get("identityId")) ?? "";
     const headerGameId = asIdentity(request.headers.get("x-game-id"));
     if (headerGameId) {
-      if (authActive(this.env) && this.getLoadedGameId() && this.getLoadedGameId() !== headerGameId) throw new AuthProblem("invalid_input", 400);
+      const loadedPublicGameId = this.game?.id ?? this.requestedGameId;
+      if (loadedPublicGameId && loadedPublicGameId !== headerGameId) throw new AuthProblem("invalid_input", 400);
       this.requestedGameId = headerGameId;
     }
 
@@ -450,7 +454,6 @@ export class GameRoomDO {
       });
       if (body.computer !== undefined) {
         const seats = parseComputerSeats(body.computer);
-        if (authActive(this.env) && !this.requestAuthority) throw new AuthProblem("invalid_credentials", 401);
         if (!seats) return json({ ok: false, error: "invalid_computer_seats" }, 400);
         const model = computerModelForCreation(body.computerModelId);
         if (!model) return json({ ok: false, error: 'invalid_computer_model' }, 400);
@@ -461,7 +464,7 @@ export class GameRoomDO {
         candidate.player2 = clone(owner);
         candidate.notifications = ["Game created"];
       }
-      if (authActive(this.env)) candidate.ownershipMode = "account_v1";
+      candidate.ownershipMode = this.requestAuthority ? "account_v1" : "legacy_guest";
       await this.persistCandidate(candidate, null);
       return json({ ok: true, game: withViewModel(candidate, identityId), eventSeq: this.eventSeq });
     }
@@ -499,7 +502,6 @@ export class GameRoomDO {
       assignIdentityToScenarioSeat(candidate, identityId, creatorSeat);
       if (body.computer !== undefined) {
         const seats = parseComputerSeats(body.computer);
-        if (authActive(this.env) && !this.requestAuthority) throw new AuthProblem("invalid_credentials", 401);
         if (!seats) return json({ ok: false, error: "invalid_computer_seats" }, 400);
         const model = computerModelForCreation(body.computerModelId);
         if (!model) return json({ ok: false, error: 'invalid_computer_model' }, 400);
@@ -513,7 +515,7 @@ export class GameRoomDO {
       }
       candidate.initialSelectionAction = initialSelectionAction ? clone(initialSelectionAction) : null;
       if (typeof body.historyBranchCreationKey === "string" && body.historyBranchCreationKey) candidate.historyBranchCreationKey = body.historyBranchCreationKey;
-      if (authActive(this.env)) candidate.ownershipMode = "account_v1";
+      candidate.ownershipMode = this.requestAuthority ? "account_v1" : "legacy_guest";
       try {
         await this.persistCandidate(candidate, null);
       } catch (error) {
@@ -534,7 +536,8 @@ export class GameRoomDO {
       this.eventSeq = projection.eventSeq;
       if (path === "/metadata") return json({ok:true,selfPlayMode:game.selfPlayMode,ownershipMode:game.ownershipMode});
       const identityId = asIdentity(url.searchParams.get("identityId")) ?? "";
-      return json({ok:true,protocolVersion:2,game:withViewModel(game,authActive(this.env) && game.ownershipMode !== "account_v1" ? "" : identityId),eventSeq:this.eventSeq});
+      const viewerIdentity = game.ownershipMode === 'account_v1' ? this.requestAuthority?.accountId ?? '' : this.requestAuthority ? '' : identityId;
+      return json({ok:true,protocolVersion:2,game:withViewModel(game,viewerIdentity),eventSeq:this.eventSeq});
     }
 
     const body = path === '/decision-attempt' ? await readSyncBody(request, COMPUTER_LIMITS.attemptBytes) : ["/moves", "/apply", "/end-turn", "/reconcile", '/decision-history', '/decision-snapshot', '/decision-attempts', '/decision-notes'].includes(path) ? await readSyncBody(request) : await parseBody(request);
@@ -550,8 +553,12 @@ export class GameRoomDO {
       return json({ ok: false, error: "game_not_found" }, 404);
     }
     const game = loaded;
-    if (!authActive(this.env) && game.ownershipMode === "account_v1") throw new AuthProblem("temporarily_unavailable", 503);
-    if (authActive(this.env) && game.ownershipMode !== "account_v1" && !["/prepare-branch", "/legal", "/piece-moves", "/piece-actions", '/decision-history', '/decision-snapshot', '/decision-attempts', '/decision-attempt', '/decision-notes', '/review-preview'].includes(path)) throw new AuthProblem("legacy_read_only", 403);
+    const accountGame = game.ownershipMode === 'account_v1';
+    const readOnlyPath = ["/prepare-branch", "/legal", "/piece-moves", "/piece-actions", '/decision-history', '/decision-snapshot', '/decision-attempts', '/decision-attempt', '/decision-notes', '/review-preview'].includes(path);
+    if (accountGame && !accountPlayAllowed(this.env,this.requestAuthority?.accountId)) throw new AuthProblem('account_service_unavailable',503);
+    if (accountGame && !this.requestAuthority && !readOnlyPath) throw new AuthProblem('invalid_credentials',401);
+    if (!accountGame && this.requestAuthority && !readOnlyPath) throw new AuthProblem('legacy_read_only',403);
+    if (!accountGame && !guestPlayAllowed(this.env) && !readOnlyPath) throw new AuthProblem(this.env.ACCOUNT_POLICY?.maintenance ? 'maintenance' : 'temporarily_unavailable',503);
     if (["/moves", "/apply", "/end-turn", "/shared", "/reconcile"].includes(path)) {
       return this.handleSyncCommand(path, body, game);
     }
@@ -568,7 +575,7 @@ export class GameRoomDO {
     }
 
     if (request.method === "POST" && path === "/prepare-branch") {
-      if (authActive(this.env) && game.ownershipMode === "account_v1" && getRolesForIdentity(game, identityId).length === 0) {
+      if (game.ownershipMode === "account_v1" && getRolesForIdentity(game, identityId).length === 0) {
         throw new AuthProblem("invalid_input", 403);
       }
       const decisionId = asIdentity(body.sourceDecisionId);
@@ -635,7 +642,7 @@ export class GameRoomDO {
       catch (error) { if ((error as Error).message === 'invalid_history_cursor') return json({ ok: false, error: 'invalid_history_cursor' }, 400); throw error; }
     }
     if (request.method === 'POST' && path === '/decision-attempts') {
-      if (!this.requestAuthority && (authActive(this.env) || body.kind !== 'computer')) throw new AuthProblem('invalid_credentials', 401);
+      if (!this.requestAuthority && (game.ownershipMode === 'account_v1' || body.kind !== 'computer')) throw new AuthProblem('invalid_credentials', 401);
       if (!['computer', 'analysis'].includes(String(body.kind))) return json({ ok: false, error: 'invalid_attempt' }, 400);
       const owner = body.kind === 'computer' ? game.computer?.ownerId : identityId;
       if (!owner) return json({ ok: true, items: [], nextCursor: null });
@@ -643,7 +650,7 @@ export class GameRoomDO {
       catch (error) { if ((error as Error).message === 'invalid_attempt_cursor') return json({ ok: false, error: 'invalid_attempt_cursor' }, 400); throw error; }
     }
     if (request.method === 'POST' && path === '/decision-attempt') {
-      if (!this.requestAuthority && (authActive(this.env) || body.kind !== 'computer')) throw new AuthProblem('invalid_credentials', 401);
+      if (!this.requestAuthority && (game.ownershipMode === 'account_v1' || body.kind !== 'computer')) throw new AuthProblem('invalid_credentials', 401);
       if (typeof body.attemptId !== 'string' || !['computer', 'analysis'].includes(String(body.kind))) return json({ ok: false, error: 'invalid_attempt' }, 400);
       const attemptOwner = body.kind === 'computer' ? game.computer?.ownerId : identityId;
       if (!attemptOwner) return json({ ok: false, error: 'invalid_attempt' }, 400);
@@ -695,7 +702,7 @@ export class GameRoomDO {
     }
 
     if (request.method === "POST" && path === "/join") {
-      if (authActive(this.env)) {
+      if (game.ownershipMode === "account_v1") {
         const token = asIdentity(body.inviteToken);
         const invite = token ? await resolveInvite(this.env, token) : null;
         body.inviteFromRole = invite?.gameId === game.id ? invite.sharedByRole : null;
@@ -1091,9 +1098,9 @@ export class GameRoomDO {
 
     if (request.method === "POST" && ["/legal", "/piece-moves"].includes(path)) {
       const role = findRoleForIdentity(game, identityId);
-      if (!authActive(this.env) && role !== "Player 1" && role !== "Player 2") return json({ok:false,error:"role_not_allowed"},403);
+      if (game.ownershipMode !== 'account_v1' && role !== "Player 1" && role !== "Player 2") return json({ok:false,error:"role_not_allowed"},403);
       const seatIdentity = getSeatIdentity(game, getSideToMoveSeat(game));
-      if (!authActive(this.env) && (!seatIdentity || seatIdentity !== identityId)) return json({ok:false,error:"not_your_turn"},409);
+      if (game.ownershipMode !== 'account_v1' && (!seatIdentity || seatIdentity !== identityId)) return json({ok:false,error:"not_your_turn"},409);
     }
 
     if (request.method === "POST" && path === "/legal") {
@@ -1133,11 +1140,7 @@ export class GameRoomDO {
     if (!wsCtor) {
       return new Response("WebSocket upgrade not supported in this runtime", { status: 426 });
     }
-    const identityId = authActive(this.env) ? this.requestAuthority?.accountId ?? "" : asIdentity(url.searchParams.get("identityId"));
     const sessionId = asIdentity(url.searchParams.get("sessionId"));
-    if (identityId === null) {
-      return new Response("Invalid identity", { status: 400 });
-    }
     if (!sessionId) {
       return new Response("Invalid session", { status: 400 });
     }
@@ -1146,7 +1149,11 @@ export class GameRoomDO {
       return new Response("Game not found", { status: 404 });
     }
     const game = loaded;
-    if (!authActive(this.env) && game.ownershipMode === "account_v1") throw new AuthProblem("temporarily_unavailable", 503);
+    const accountGame=game.ownershipMode==='account_v1';
+    const identityId=accountGame ? this.requestAuthority?.accountId ?? asIdentity(url.searchParams.get('identityId')) : this.requestAuthority ? '' : asIdentity(url.searchParams.get('identityId'));
+    if (!identityId) return new Response('Invalid identity',{status:accountGame?401:400});
+    if (accountGame && this.requestAuthority && !accountPlayAllowed(this.env,this.requestAuthority.accountId)) throw new AuthProblem('account_service_unavailable',503);
+    if (!accountGame && !guestPlayAllowed(this.env)) throw new AuthProblem(this.env.ACCOUNT_POLICY?.maintenance?'maintenance':'temporarily_unavailable',503);
     this.requestedGameId = game.id;
     const lastEventSeq = Number.parseInt(url.searchParams.get("lastEventSeq") || "0", 10) || 0;
     const socketPair = new wsCtor();
@@ -1155,11 +1162,11 @@ export class GameRoomDO {
     if (typeof this.state.acceptWebSocket !== "function") {
       return new Response("WebSocket hibernation not supported in this runtime", { status: 426 });
     }
-    if (authActive(this.env) && this.requestAuthority) await registerSessionRoom(this.env, this.requestAuthority, game.id);
+    if (accountGame && this.requestAuthority) await registerSessionRoom(this.env, this.requestAuthority, game.id);
     this.state.acceptWebSocket(server);
 
     const session: SessionRecord = {
-      ...(authActive(this.env) ? { authVersion: AUTH_PROTOCOL_VERSION, authority: this.requestAuthority ? { ...this.requestAuthority, renew: false } : null } : {}),
+      ...(accountGame ? { authVersion: AUTH_PROTOCOL_VERSION, authority: this.requestAuthority ? { ...this.requestAuthority, renew: false } : null } : {}),
       compactHistory: url.searchParams.get(LIVE_HISTORY.socketQuery) === LIVE_HISTORY.snapshotValue,
       socket: server,
       gameId: game.id,
@@ -1171,7 +1178,7 @@ export class GameRoomDO {
     };
     this.sessions.set(server, session);
     this.persistSessionAttachment(server, session);
-    await this.setPresenceFromSessions(identityId, server);
+    if (!accountGame || this.requestAuthority) await this.setPresenceFromSessions(identityId, server);
     await this.syncSessionAlarm();
 
     // Recover from one current projection, never accumulated full-state events.
@@ -1191,7 +1198,8 @@ export class GameRoomDO {
       this.requestAuthority = null;
       try {
         const session = this.sessions.get(socket);
-        if (authActive(this.env) && (!session || !await this.authorizeSocket(session))) return;
+        if (!session) return;
+        if (session.authVersion ? !await this.authorizeSocket(session) : !guestPlayAllowed(this.env)) return;
         this.requestAuthority = session?.authority ?? null;
         await this.webSocketMessageQueued(socket, message);
       } catch { this.closeUnauthorizedSocket(socket); }
@@ -1222,7 +1230,7 @@ export class GameRoomDO {
       current.status = payload.type;
     }
     this.persistSessionAttachment(socket as HibernationWebSocket, current);
-    await this.setPresenceFromSessions(payload.identityId);
+    if (current.authVersion === undefined || current.authority) await this.setPresenceFromSessions(payload.identityId);
     await this.syncSessionAlarm();
     if (payload.type === "heartbeat") await this.send(socket, { type: "heartbeat_ack", protocolVersion: 2, gameId: current.gameId, eventSeq: this.eventSeq });
   }
@@ -1241,7 +1249,7 @@ export class GameRoomDO {
       return;
     }
     this.sessions.delete(socket);
-    await this.setPresenceFromSessions(current.identityId);
+    if (current.authVersion === undefined || current.authority) await this.setPresenceFromSessions(current.identityId);
     await this.syncSessionAlarm();
   }
 
@@ -1357,7 +1365,6 @@ export class GameRoomDO {
 
   private async setPresenceFromSessions(identityId: string, excludedSocket?: WebSocket) {
     this.env = await withCutoverPolicy(this.env);
-    if (authActive(this.env) && (this.env.AUTH_ENABLED !== "true" || this.env.ACCOUNT_POLICY?.maintenance)) return;
     if (this.getLoadedGameId() && (await archiveRow(this.env,this.getLoadedGameId()!))?.status === "archiving") return;
     // This queue owns the loaded state. Inspect presence without copying history,
     // then create a candidate only when a durable presence transition is needed.
@@ -1365,8 +1372,10 @@ export class GameRoomDO {
     if (!loaded) {
       return;
     }
-    if ((!authActive(this.env) && loaded.ownershipMode === "account_v1") || (authActive(this.env) && loaded.ownershipMode !== "account_v1")) return;
     const sessionCount = this.getSessionCount(identityId);
+    if (loaded.ownershipMode === 'account_v1') {
+      if (this.requestAuthority ? !accountPlayAllowed(this.env,this.requestAuthority.accountId) : sessionCount > 0) return;
+    } else if (!guestPlayAllowed(this.env)) return;
     const participants = getParticipantsForIdentity(loaded, identityId);
     if (participants.length === 0) {
       return;
@@ -1448,8 +1457,10 @@ export class GameRoomDO {
     const reconcile = path === "/reconcile";
     if (reconcile ? !isReconcileRequest(body, game.id) : !isSyncCommand(body)) return json({ ok: false, error: "invalid_sync_request" }, 400);
     const commands = (reconcile ? body.commands : [body]) as SyncCommand[];
+    const accountGame = game.ownershipMode === 'account_v1';
     for (const command of commands) {
-      if (authActive(this.env) && !reconcile && command.authContextId !== this.requestAuthority?.contextId) throw new AuthProblem("session_changed", 409);
+      if (accountGame && !reconcile && command.authContextId !== this.requestAuthority?.contextId) throw new AuthProblem("session_changed", 409);
+      if (!accountGame && command.authContextId !== undefined) throw new AuthProblem('identity_mismatch',403);
       if (command.gameId !== game.id || command.identityId !== body.identityId || await commandFingerprint(command) !== command.fingerprint) return json({ ok: false, error: "invalid_command_fingerprint" }, 400);
       const routeKind = path === "/moves" ? "move" : path === "/apply" ? "action" : path === "/shared" ? "shared" : "end_turn";
       if (!reconcile && command.kind !== routeKind) return json({ ok: false, error: "invalid_command_kind" }, 400);
@@ -1495,7 +1506,7 @@ export class GameRoomDO {
       onReceiptFound?.();
       return receipt.identityId === command.identityId && receipt.fingerprint === command.fingerprint ? receipt : outcome("rejected", "command_id_conflict");
     }
-    if (authActive(this.env) && command.authContextId !== this.requestAuthority?.contextId) return outcome("unknown", "retired_session");
+    if (game.ownershipMode === 'account_v1' && command.authContextId !== this.requestAuthority?.contextId) return outcome("unknown", "retired_session");
     if (await evidence.hasLegacyEvidence()) return outcome("unknown", "legacy_evidence");
     const reject = async (reason: string) => {
       const rejected = outcome("rejected", reason, this.eventSeq + 1, this.game!.gameplayRevision) as CommandReceipt;
@@ -1626,9 +1637,10 @@ export class GameRoomDO {
 
   private async persistDecisionRecord(game: LiveGame, statement: D1Statement) {
     this.env = await withCutoverPolicy(this.env);
-    if (authActive(this.env) && (this.env.AUTH_ENABLED !== "true" || !maintenanceAllowed(this.env, this.requestAuthority?.accountId))) throw new AuthProblem("temporarily_unavailable", 503);
-    if (!authActive(this.env) && game.ownershipMode === "account_v1") throw new AuthProblem("temporarily_unavailable", 503);
-    if (authActive(this.env) && !this.requestAuthority) throw new AuthProblem("invalid_credentials", 401);
+    const accountGame=game.ownershipMode==='account_v1';
+    if(accountGame&&!accountPlayAllowed(this.env,this.requestAuthority?.accountId))throw new AuthProblem('account_service_unavailable',503);
+    if(accountGame&&!this.requestAuthority)throw new AuthProblem('invalid_credentials',401);
+    if(!accountGame&&(this.requestAuthority||!guestPlayAllowed(this.env)))throw new AuthProblem(this.requestAuthority?'legacy_read_only':this.env.ACCOUNT_POLICY?.maintenance?'maintenance':'temporarily_unavailable',this.requestAuthority?403:503);
     // Retained games need their first replay checkpoint before targeted writes.
     // Keep archive/restore and initial backfill on the established transaction.
     // Never mutate the borrowed live projection.
@@ -1662,8 +1674,8 @@ export class GameRoomDO {
       try { await this.ensureLoaded(); this.needsDurableReload = false; } catch { /* Reload before the next mutation. */ }
       this.env = await withCutoverPolicy(this.env);
       if (String(error).includes("storage_capacity")) throw new AuthProblem("storage_capacity", 503);
-      if (authActive(this.env) && !this.requestAuthority) throw new AuthProblem("upgrade_required", 426);
-      if (authActive(this.env) && this.requestAuthority && !await currentGameAuthority(this.env, this.requestAuthority)) throw new AuthProblem("session_changed", 409);
+      if (game.ownershipMode === 'account_v1' && !this.requestAuthority) throw new AuthProblem("upgrade_required", 426);
+      if (game.ownershipMode === 'account_v1' && this.requestAuthority && !await currentGameAuthority(this.env, this.requestAuthority)) throw new AuthProblem("session_changed", 409);
       throw error;
     }
     const size = results.at(-1)?.meta?.size_after;
@@ -1676,10 +1688,13 @@ export class GameRoomDO {
   private async persistCandidate(game: LiveGame, event: (ServerEvent & { eventSeq: number }) | null, receipt?: CommandReceipt, systemPresence = false, additionalStatements: D1Statement[] = [], presenceIdentity?:string, restoration?: AcceptedRestoration) {
     const preflight = await beginPersistencePreflight(this.env, game.id);
     this.env = preflight.env;
-    if (authActive(this.env) && (this.env.AUTH_ENABLED !== "true" || !maintenanceAllowed(this.env,this.requestAuthority?.accountId))) throw new AuthProblem("temporarily_unavailable",503);
-    const permit = cutoverWritePermit(this.env,game.id,this.requestAuthority,systemPresence);
-    if (!authActive(this.env) && game.ownershipMode === "account_v1") throw new AuthProblem("temporarily_unavailable", 503);
-    if (authActive(this.env) && !this.requestAuthority && !systemPresence) throw new AuthProblem("invalid_credentials", 401);
+    const accountGame=game.ownershipMode==='account_v1';
+    const policy=playPolicySnapshot(this.env);
+    const cleanupAllowed=systemPresence&&!this.requestAuthority&&policy.phase==='coexistence'&&policy.accountPlayEnabled&&policy.accountServicesAvailable&&!policy.maintenance;
+    if(accountGame&&!cleanupAllowed&&!accountPlayAllowed(this.env,this.requestAuthority?.accountId))throw new AuthProblem('account_service_unavailable',503);
+    if(accountGame&&!this.requestAuthority&&!systemPresence)throw new AuthProblem('invalid_credentials',401);
+    if(!accountGame&&(this.requestAuthority||!guestPlayAllowed(this.env)))throw new AuthProblem(this.requestAuthority?'legacy_read_only':this.env.ACCOUNT_POLICY?.maintenance?'maintenance':'temporarily_unavailable',this.requestAuthority?403:503);
+    const permit = cutoverWritePermit(this.env,game.id,this.requestAuthority,systemPresence&&accountGame);
     const archiveResult = await preflight.archive;
     if (archiveResult.status === "rejected") throw archiveResult.reason;
     const archived = archiveResult.value;
@@ -1736,8 +1751,8 @@ export class GameRoomDO {
       try { await this.ensureLoaded(); this.needsDurableReload = false; } catch { /* Retry durable read before the next mutation. */ }
       this.env = await withCutoverPolicy(this.env);
       if (String(error).includes("storage_capacity")) throw new AuthProblem("storage_capacity",503);
-      if (authActive(this.env) && !this.requestAuthority && !systemPresence) throw new AuthProblem("upgrade_required", 426);
-      if (authActive(this.env) && this.requestAuthority && !await currentGameAuthority(this.env, this.requestAuthority)) throw new AuthProblem("session_changed", 409);
+      if (game.ownershipMode === 'account_v1' && !this.requestAuthority && !systemPresence) throw new AuthProblem("upgrade_required", 426);
+      if (game.ownershipMode === 'account_v1' && this.requestAuthority && !await currentGameAuthority(this.env, this.requestAuthority)) throw new AuthProblem("session_changed", 409);
       throw error;
     }
     this.game = clone(game);
@@ -1783,14 +1798,18 @@ export class GameRoomDO {
   private async send(socket: WebSocket, payload: ServerEvent, preparedEnv?: LiveGameEnv, namesPrepared = false) {
     const env = preparedEnv ?? await withCutoverPolicy(this.env);
     const session = this.sessions.get(socket);
-    if (authActive(env)) {
+    const accountSession=Boolean(session?.authVersion);
+    if (accountSession) {
       if (!namesPrepared) payload = await enrichAccountNames(payload as unknown as Record<string, unknown>, env.DB as unknown as AuthDatabase) as unknown as ServerEvent;
       if (!session || !await this.authorizeSocket(session, env)) return;
       payload = sanitizeGameResponse(payload as unknown as Record<string, unknown>, session.authority ?? null, !maintenanceAllowed(env,session.authority?.accountId)) as unknown as ServerEvent;
+    } else if(!guestPlayAllowed(env)) {
+      if(session)this.closeUnauthorizedSocket(session.socket);
+      return;
     }
     try {
       const projected = session?.compactHistory ? compactHistoryResponse(payload as unknown as Record<string,unknown>) : payload;
-      socket.send(JSON.stringify({ ...projected, ...(env.STORAGE_GENERATION ? { storageGeneration: env.STORAGE_GENERATION } : {}), ...(authActive(env) ? { authProtocolVersion: AUTH_PROTOCOL_VERSION } : {}), protocolVersion: 2, actionContractVersion: ACTION_CONTRACT_VERSION, gameId: this.getLoadedGameId() }));
+      socket.send(JSON.stringify({ ...projected, ...(env.STORAGE_GENERATION ? { storageGeneration: env.STORAGE_GENERATION } : {}), ...(accountSession ? { authProtocolVersion: AUTH_PROTOCOL_VERSION } : {}), protocolVersion: 2, actionContractVersion: ACTION_CONTRACT_VERSION, gameId: this.getLoadedGameId() }));
     } catch {
       const session = this.sessions.get(socket);
       this.sessions.delete(socket);
@@ -1819,6 +1838,7 @@ export class GameRoomDO {
   }
 
   private async authorizeSocket(session: SessionRecord, env = this.env): Promise<boolean> {
+    if(session.authVersion===undefined)return guestPlayAllowed(env);
     if (session.authVersion !== AUTH_PROTOCOL_VERSION) { this.closeUnauthorizedSocket(session.socket); return false; }
     if (!session.authority) return true;
     try { if (await currentGameAuthority(env, session.authority)) return true; } catch {}
@@ -1863,11 +1883,7 @@ export class GameRoomDO {
       return null;
     }
     const candidate = attachment as Partial<SessionAttachment>;
-    if (!authActive(this.env) && candidate.authVersion === AUTH_PROTOCOL_VERSION) {
-      try { socket.close(4001, "session_changed"); } catch {}
-      return null;
-    }
-    if (authActive(this.env) && (candidate.authVersion !== AUTH_PROTOCOL_VERSION || (candidate.authority !== null && (!candidate.authority || typeof candidate.authority.tokenHash !== 'string' || typeof candidate.authority.contextId !== 'string' || candidate.authority.accountId !== candidate.identityId)))) {
+    if (candidate.authVersion !== undefined && (candidate.authVersion !== AUTH_PROTOCOL_VERSION || !authActive(this.env) || candidate.authority !== null && (!candidate.authority || typeof candidate.authority.tokenHash !== 'string' || typeof candidate.authority.contextId !== 'string' || candidate.authority.accountId !== candidate.identityId))) {
       try { socket.close(4001, 'session_changed'); } catch {}
       return null;
     }

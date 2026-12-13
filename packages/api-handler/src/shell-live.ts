@@ -3,6 +3,7 @@ import { computerModelForCreation } from '../../shared-types/src/computer-play';
 import { storageRoomName } from "./storage-generation";
 import { AUTH_PROTOCOL_VERSION } from '../../shared-types/src/auth-policy.js';
 import { authorizeGameRequest, authActive, sanitizeGameResponse, type GameAuthority } from './auth-game';
+import { playPolicySnapshot, withCutoverPolicy } from './account-cutover';
 import { AuthProblem } from './auth-controls';
 import { readSyncBody, SyncBodyError } from "./sync-body";
 import { CACHE_BOOTSTRAP_SHORT, CACHE_NO_STORE } from "../../shared-types/src/http";
@@ -126,6 +127,7 @@ export const __resetLiveGameStateForTests = () => {
 };
 
 export const handleLiveGameWebSocketUpgrade = async (request: Request, env: LiveGameRequestEnv): Promise<Response | null> => {
+  if (!env.ACCOUNT_POLICY) env = await withCutoverPolicy(env);
   let url = new URL(request.url);
   const route = parsePath(url.pathname);
   if (!route || request.method !== "GET") {
@@ -149,15 +151,13 @@ export const handleLiveGameRequest = async (
   request: Request,
   env: LiveGameRequestEnv,
 ): Promise<{ handled: boolean; status: number; body: Record<string, unknown>; cacheControl: string } | { handled: true; response: Response } | null> => {
+  if (!env.ACCOUNT_POLICY) env = await withCutoverPolicy(env);
   let url = new URL(request.url);
   const route = parsePath(url.pathname);
   if (!route) return null;
-  const authorized = await authorizeGameRequest(request, env);
-  request = authorized.request;
-  const authority = authorized.authority;
-  url = new URL(request.url);
 
   if (request.method === "GET" && route.length === 1 && route[0] === "bootstrap") {
+    const playPolicy = playPolicySnapshot(env);
     return {
       handled: true,
       status: 200,
@@ -166,8 +166,16 @@ export const handleLiveGameRequest = async (
         app: "righelt-web-shell",
         specVersion: 1,
         ...(env.STORAGE_GENERATION ? { storageGeneration: env.STORAGE_GENERATION } : {}),
-        authProtocolVersion: AUTH_PROTOCOL_VERSION, accountsRequired: authActive(env), accountsAvailable: env.AUTH_ENABLED === "true", maintenance: Boolean(env.ACCOUNT_POLICY?.maintenance),
-        ...(authActive(env) && env.AUTH_TURNSTILE_SITE_KEY
+        authProtocolVersion: AUTH_PROTOCOL_VERSION,
+        playProtocolVersion: 3,
+        phase: playPolicy.phase,
+        guestPlayEnabled: playPolicy.guestPlayEnabled,
+        accountPlayEnabled: playPolicy.phase === 'coexistence' && playPolicy.accountPlayEnabled,
+        accountServicesAvailable: playPolicy.accountServicesAvailable,
+        maintenance: playPolicy.maintenance,
+        // Compatibility fields are informational only; v2 clients reject the bumped protocol.
+        accountsRequired: playPolicy.phase === 'account_only', accountsAvailable: playPolicy.accountServicesAvailable,
+        ...(playPolicy.phase === 'coexistence' && playPolicy.accountPlayEnabled && playPolicy.accountServicesAvailable && env.AUTH_TURNSTILE_SITE_KEY
           ? { turnstileSiteKey: env.AUTH_TURNSTILE_SITE_KEY } : {}),
         tutorialSteps: [
           "Select your role",
@@ -180,6 +188,14 @@ export const handleLiveGameRequest = async (
       cacheControl: CACHE_NO_STORE,
     };
   }
+
+  // Bootstrap is public policy discovery. It must remain available when
+  // credential services are disabled or unavailable even if a newer client
+  // sends account-capability headers while signed out.
+  const authorized = await authorizeGameRequest(request, env);
+  request = authorized.request;
+  const authority = authorized.authority;
+  url = new URL(request.url);
 
   if (request.method === "GET" && route.length === 1 && route[0] === "games") {
     const identityId = asIdentity(url.searchParams.get("identityId")) ?? (authActive(env) ? "" : null);
@@ -194,10 +210,11 @@ export const handleLiveGameRequest = async (
     if (!section || page === null || pageSize === null || pageSize <= 0) {
       return { handled: true, status: 400, body: { ok: false, error: "invalid_pagination" }, cacheControl: CACHE_NO_STORE };
     }
-    if (authActive(env) && !authority && (section === "my" || section === "completed")) return { handled: true, status: 200, body: { ok: true, section, page: 0, pageSize, totalGames: 0, totalPages: 0, games: [] }, cacheControl: CACHE_NO_STORE };
-    const debug = !authActive(env) && url.searchParams.get("debug") === "1";
+    const accountMode = Boolean(authority);
+    const homeEnv = { ...env, AUTH_REQUIRED: accountMode ? 'true' : 'false', AUTH_ENABLED: accountMode ? 'true' : 'false' };
+    const debug = !accountMode && url.searchParams.get("debug") === "1";
     const totalStart = nowMs();
-    const totalGames = await countHomeSectionGames(env, { identityId, section, debug });
+    const totalGames = await countHomeSectionGames(homeEnv, { identityId, section, debug });
     const countMs = nowMs() - totalStart;
     const totalPages = totalGames === 0 ? 0 : Math.ceil(totalGames / pageSize);
     const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
@@ -205,7 +222,7 @@ export const handleLiveGameRequest = async (
     const pagedGameResult =
       totalPages === 0
         ? { games: [], parseMs: 0, cardModelMs: 0 }
-        : await listHomeSectionStaticGameCardPage(env, { identityId, section, page: safePage, pageSize, debug });
+        : await listHomeSectionStaticGameCardPage(homeEnv, { identityId, section, page: safePage, pageSize, debug });
     const queryMs = nowMs() - queryStart;
     const pagedGames = pagedGameResult.games;
     const timing = {

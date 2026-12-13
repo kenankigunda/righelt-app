@@ -364,10 +364,11 @@ let homeReadVisit = 0;
 const HOME_READ_TRANSITION_LIMIT = 16;
 const homeReadTransitions = [];
 let homeReadTransitionsTrusted = true;
+let accountTransitionPending = false;
 const hydrateRoute = createRouteHydration();
 const account = createAccountController({ storage,
-  onTransition: (next, source) => { if (accountInitialized) { accountDialog.onTransition(source); resetAccountTransport(next); } },
-  onChange: () => { document.documentElement.dataset.viewPreference = account.snapshot().session.account?.preferences?.view || "focused"; if (account.snapshot().ready) accountStartupError = ""; if (accountInitialized) { accountDialog.refreshSession(); render({ animatePanels: false, includeBoard: false }); if(storageResetPending && account.snapshot().ready){storageResetPending=false;queueMicrotask(()=>{navigateTo("#/");startRouteSync();});} } },
+  onTransition: (next, source) => { if (accountInitialized) { accountTransitionPending = true; accountDialog.onTransition(source); resetAccountTransport(next); } },
+  onChange: () => { document.documentElement.dataset.viewPreference = account.snapshot().session.account?.preferences?.view || "focused"; if (account.snapshot().ready) accountStartupError = ""; if (accountInitialized) { accountDialog.refreshSession(); const includeBoard = accountTransitionPending; accountTransitionPending = false; render({ animatePanels: false, includeBoard }); if(storageResetPending && account.snapshot().ready){storageResetPending=false;queueMicrotask(()=>{navigateTo("#/");startRouteSync();});} } },
 });
 let accountDialog=null;
 let storyDialog=null;
@@ -1476,7 +1477,7 @@ const renderHeaderNarrowMenu = () => {
         data-header-menu-panel
         aria-hidden="${headerMenuOpen ? "false" : "true"}"
       >
-        <button class="secondary shell-header-menu-item" type="button" data-action="account-open" data-testid="account-open" data-authenticated="${account.snapshot().session.authenticated}" data-header-menu-close="true" tabindex="${headerMenuOpen ? "0" : "-1"}" ${!account.snapshot().ready || !account.snapshot().enabled || !account.snapshot().available ? 'disabled' : ''}>${icon('account')}Account</button>
+        <button class="secondary shell-header-menu-item" type="button" data-action="account-open" data-testid="account-open" data-authenticated="${account.snapshot().session.authenticated}" data-header-menu-close="true" tabindex="${headerMenuOpen ? "0" : "-1"}" ${!account.snapshot().ready || (!account.snapshot().session.authenticated && (!account.snapshot().enabled || !account.snapshot().available)) ? 'disabled' : ''}>${icon('account')}Account</button>
         <button
           class="secondary shell-header-menu-item${currentRoute.scenarios ? " is-active" : ""}"
           type="button"
@@ -1668,13 +1669,14 @@ const renderHeader = () => `
       <h1><a class="shell-header-title-link" href="${buildHomeHash(getCurrentFlyoutState())}" data-flyout-link="home">${renderWordmark(brand.getState())}</a></h1>
     </div>
     ${renderHeaderAlertZone()}
-    ${account.snapshot().enabled && (account.snapshot().maintenance || !account.snapshot().available) ? '<p role="status">Play is temporarily paused. You can still browse and watch games.</p>' : ''}
+    ${account.snapshot().maintenance ? '<p role="status">Play is temporarily paused. You can still browse and watch games.</p>' : ''}
+    ${account.snapshot().session.authenticated && !account.snapshot().available ? '<p role="status">Account play is temporarily paused. Log out to use independent guest play.</p>' : ''}
     ${account.snapshot().pendingLogout ? '<span role="status">Sign-out pending</span>' : ''}
     ${accountContinuationError || homeReadRecovery?.error ? `<div role="alert" data-testid="account-continuation-error"><p>We couldn’t finish loading. Please try again.</p><button data-action="${accountContinuation ? "retry-account-continuation" : "retry-home-read"}"${renderButtonStateAttributes({className:"secondary",pendingKey:accountContinuation ? "account:retry-continuation" : "account:retry-home-read"})}>Try again</button>${renderDiagnosticDisclosure(accountContinuationIncidentId)}</div>` : issueDiagnostics.list().filter(report => report.key === "account-continuation" && isDiagnosticOpen(report.id)).map(report => renderDiagnosticDisclosure(report.id)).join("")}
     <div class="shell-header-actions">
       <div class="nav-row${isNarrowHeaderMode() ? " nav-row-single" : ""}">
         ${soundToggle(gameSound.enabled())}
-        ${!isNarrowHeaderMode() ? `<button class="secondary header-icon-action" type="button" data-action="account-open" data-testid="account-open" data-authenticated="${account.snapshot().session.authenticated}" aria-label="Account" title="Account" ${!account.snapshot().ready || !account.snapshot().enabled || !account.snapshot().available ? 'disabled' : ''}>${headerActionContent('account','Account')}</button>` : ""}
+        ${!isNarrowHeaderMode() ? `<button class="secondary header-icon-action" type="button" data-action="account-open" data-testid="account-open" data-authenticated="${account.snapshot().session.authenticated}" aria-label="Account" title="Account" ${!account.snapshot().ready || (!account.snapshot().session.authenticated && (!account.snapshot().enabled || !account.snapshot().available)) ? 'disabled' : ''}>${headerActionContent('account','Account')}</button>` : ""}
         ${isNarrowHeaderMode() ? renderHeaderNarrowMenu() : renderHeaderWideActions()}
       </div>
     </div>
@@ -2385,10 +2387,15 @@ const syncBoardContextDetails = game => {
   if(host)patchToolHtml(host,renderBoardDetails(game));
 };
 
+const renderBoardPolicyStatus = game => `
+  ${account.snapshot().maintenance ? '<p class="alert" role="status">Play is temporarily paused. You can still browse and watch games.</p>' : ''}
+  ${game.ownershipMode === "legacy_guest" && account.snapshot().session.authenticated ? '<p class="alert" role="status">This guest game is view-only while you are signed in. Log out to return to guest play.</p>' : ''}
+  ${game.ownershipMode === "account_v1" && !account.snapshot().session.authenticated ? '<p class="alert" role="status">Sign in to play this account game. The board remains available to view.</p>' : ''}
+  ${game.ownershipMode === "account_v1" && account.snapshot().session.authenticated && !account.snapshot().available ? '<p class="alert" role="status">Account play is temporarily paused. You can log out to use independent guest play.</p>' : ''}
+`;
+
 const renderBoardPanel = (game) => `
-  ${account.snapshot().enabled && (account.snapshot().maintenance || !account.snapshot().available) ? '<p class="alert" role="status">Play is temporarily paused. You can still browse and watch games.</p>' : ''}
-  ${game.ownershipMode === "legacy_guest" && account.snapshot().enabled ? '<p class="alert" role="status">This older guest game is view-only. <button data-action="create-game">Start new game</button></p>' : ''}
-  ${account.snapshot().enabled && account.snapshot().available && !account.snapshot().maintenance && !account.canPlay() ? '<p class="alert" role="status">Sign in to play or analyze. The board remains available to view.</p>' : ''}
+  <div data-board-policy-status>${renderBoardPolicyStatus(game)}</div>
   ${renderBoardHeadingSlot()}
   ${renderBoardMessageSlot({id:"shell-board-preview-label",boardSize:game.currentSnapshot?.boardSize??10})}
   <div class="board-wrap" data-testid="game-board-wrap">
@@ -2794,6 +2801,7 @@ const updateMountedGameShell = ({ game, inviteFromRole = null, inviteToken = nul
   const joinEl = shellRoot.querySelector('[data-game-panel="join"]');
   const participantsEl = shellRoot.querySelector('[data-testid="participants-list"]');
   const historyEl = shellRoot.querySelector('[data-game-panel="history"]');
+  const boardPolicyStatusEl = shellRoot.querySelector('[data-board-policy-status]');
   let historyTransition = null;
   const inviteLink = `${window.location.origin}${window.location.pathname}${buildInviteHash(
     game.inviteToken || inviteToken || game.id,
@@ -2841,6 +2849,10 @@ const updateMountedGameShell = ({ game, inviteFromRole = null, inviteToken = nul
   if (historyEl instanceof HTMLElement) {
     historyTransition = historySelectionTransition.capture(shellRoot);
     patchToolHtml(historyEl, renderHistoryPanel(game));
+  }
+  if (boardPolicyStatusEl instanceof HTMLElement) {
+    const html = renderBoardPolicyStatus(game);
+    if (boardPolicyStatusEl.innerHTML !== html) patchNotificationHtml(boardPolicyStatusEl, html);
   }
   syncBoardContextDetails(game);boardContextPresentation.restoreIncomingFocus(incomingFocus);
   if (includeBoard || mountedBoardGameId === game.id || !document.querySelector("#shell-board .cell")) {
@@ -4012,13 +4024,7 @@ const makeAccountSyncStore = auth => {
     verbose: ['1','true','yes','on','verbose'].includes(String(storage?.getItem?.('righelt.verboseClientLogs') ?? '').toLowerCase()),
     policy: () => {
       const current = account.snapshot();
-      return {
-        phase: current.enabled ? 'account_only' : 'guest_only',
-        guestPlayEnabled: !current.enabled,
-        accountPlayEnabled: current.enabled,
-        accountServicesAvailable: current.available,
-        maintenance: current.maintenance,
-      };
+      return {phase:current.phase,guestPlayEnabled:current.guestPlayEnabled,accountPlayEnabled:current.accountPlayEnabled,accountServicesAvailable:current.available,maintenance:current.maintenance};
     },
   });
   return createSyncStore({
@@ -4386,6 +4392,7 @@ function resetAccountTransport(next) {
   hostInvite=null;inviteVisit++;inviteFeedback="";inviteFallback=null;preparedPlayerInvitations.clear();
   gameSound.leaveGame();storyDialog.close();inlineProfiles.close();
   const gameId = getCurrentViewedGameId();
+  const visibleView = gameId && !storageChanged ? transport.getGameViewModel?.(gameId) : null;
   const visible = gameId && !storageChanged ? transport.getAuthoritativeGame?.(gameId) : null;
   routeSyncRequestId++;
   destinationRecovery.reset();
@@ -4401,6 +4408,7 @@ function resetAccountTransport(next) {
   homeSections = { my: createHomeSectionState("My games"), completed: createHomeSectionState("Your completed games"), other: createHomeSectionState("Other games"), smoke: createHomeSectionState("Deploy smoke player") };
   syncStore = makeAccountSyncStore(next);transport = syncStore;subscribeToTransport();
   if (visible) {
+    visible.ownershipMode ??= visibleView?.ownershipMode;
     for (const key of ['canRecordMove','canEndTurn','canInvite','canPlayAsBothPlayers','canUndoLastMove']) visible[key] = false;
     visible.legalActions=[];visible.myRoles=[];visible.myRole=null;visible.inviteToken=null;delete visible.inviteTokens;
     visible.pendingJoinRequests=[];visible.pendingRevertRequest=null;visible.myPendingRevertRequest=null;visible.approvableRevertRequest=null;visible.approvableRequesterIds=[];visible.pendingPlayerRequestSeat=null;
@@ -4693,7 +4701,10 @@ appEl.addEventListener("click", async (event) => {
   if (action === "account-open") {
     if (accountDialog.isOpen()) { void accountDialog.close(); return; }
     await closeUtilityFlyouts();
-    accountDialog.open(account.snapshot().session.authenticated ? "account" : "login", null, appEl.querySelector('[data-action="account-open"]')); return;
+    const accountTrigger = actionEl.closest('[data-header-menu-panel]')
+      ? appEl.querySelector('[data-action="toggle-header-menu"]')
+      : actionEl;
+    accountDialog.open(account.snapshot().session.authenticated ? "account" : "login", null, accountTrigger); return;
   }
   if (action === "open-debug" || action === "open-scenarios") {
     if (utilityCloseFlight) await utilityCloseFlight;
@@ -4702,13 +4713,30 @@ appEl.addEventListener("click", async (event) => {
     if (currentRoute[otherKey]) await closeUtilityFlyouts();
   }
   const accountGatedActions = new Set(["create-game","create-self-play","rematch","join-player","accept-invite-player","play-as-both-players","load-scenario","launch-history-branch","computer-watch","computer-control","debug-analyze","debug-save-note","computer-branch","debug-branch","debug-delete-note"]);
+  const actionGame = actionGameId ? transport.getGameViewModel(actionGameId) : null;
+  const actionRequiresAccount = actionGame?.ownershipMode === "account_v1";
+  const actionRequiresGuest = actionGame?.ownershipMode === "legacy_guest";
   if (accountGatedActions.has(action) && (!account.snapshot().ready || account.snapshot().pendingLogout)) {
     event.preventDefault();
     if (!await waitForAccountGateWithFeedback(action,actionGameId,actionEl)) return;
   }
-  if (accountGatedActions.has(action) && !account.canPlay()) {
+  if (accountGatedActions.has(action) && actionRequiresGuest && account.snapshot().session.authenticated) {
+    event.preventDefault();
+    if (!accountDialog.isOpen()) accountDialog.open("account", null, actionEl);
+    return;
+  }
+  if (accountGatedActions.has(action) && actionRequiresAccount && !account.snapshot().session.authenticated) {
     event.preventDefault();
     if (!account.snapshot().available || account.snapshot().maintenance) return;
+    const intent = safeAccountIntent({ hash: window.location.hash, action, gameId: actionGameId, moveIndex: actionEl.getAttribute("data-move-index") });
+    accountDialog.open("login", intent, actionEl);
+    return;
+  }
+  if (accountGatedActions.has(action) && !account.canPlay()) {
+    event.preventDefault();
+    // An authenticated account outage is a write pause, never a silent switch
+    // to guest authority or another credential prompt.
+    if (account.snapshot().session.authenticated || !account.snapshot().available || account.snapshot().maintenance) return;
     const intent = safeAccountIntent({ hash: window.location.hash, action, gameId: actionGameId, moveIndex: actionEl.getAttribute("data-move-index") });
     accountDialog.open("login", intent, actionEl);
     return;

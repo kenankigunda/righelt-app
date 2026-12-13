@@ -57,7 +57,7 @@ async function register(page, username, { gate = false, readRecovery = false } =
       if(readRecovery.released)await readRecovery.released;
       await expect.poll(()=>({recoveryObserved,recoveredReadComplete})).toEqual({recoveryObserved:true,recoveredReadComplete:true});
       await openRecoveredFriendChoice(page);
-    }
+    } else await waitForFriendIntroduction(page);
   }finally{if(readRecovery){page.off('request',trackRead);page.off('requestfailed',failedRead);page.off('response',settledRead);}}
   const play = page.getByRole("button", { name: "Start a friend game", exact: true });
   const retry = page.locator('[data-action="retry-account-continuation"]');
@@ -308,7 +308,7 @@ async function account(page) {
   await expect(dialog(page).getByRole("heading", { name: "Account", exact: true })).toBeVisible();
 }
 
-test("registration preserves the play attempt and the same seat works in another browser", async ({ page, browser }) => {
+test("registration can explicitly start an account Friend game and the same seat works in another browser", async ({ page, browser }) => {
   const username = uniqueName();
   await register(page, username, { gate: true });
   await expect(page.getByTestId("game-shell")).toBeVisible();
@@ -336,8 +336,7 @@ test("account forms support autofill, keyboard focus, narrow layouts and cancell
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const trigger = page.getByTestId("home-create-game");
-  await trigger.click();
+  await openPlaySignIn(page);
   await expect(dialog(page).getByLabel("Username", { exact: true })).toHaveAttribute("autocomplete", "username");
   await expect(dialog(page).getByLabel("Password", { exact: true })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Create account", exact: true }).click();
@@ -356,7 +355,9 @@ test("account forms support autofill, keyboard focus, narrow layouts and cancell
   expect(box.x + box.width).toBeLessThanOrEqual(391);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).not.toBeVisible();
-  await expect(trigger).toBeFocused();
+  // The narrow account entry lives in the navigation menu. Closing its dialog
+  // returns focus to the stable menu toggle rather than a now-hidden menu item.
+  await expect(page.getByRole("button", { name: "Open navigation menu", exact: true })).toBeFocused();
   expect(new URL(page.url()).hash).not.toContain("game/");
 });
 
@@ -676,7 +677,7 @@ test("tutorial saving reports diagnostics, coalesces actions, and ignores a late
   await expect(page.getByRole("button", { name: "Finish Tutorial", exact: true })).toBeEnabled();
 });
 
-for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load during a ${gesture} gesture does not swallow the play gate click`, async ({ page }) => {
+for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load during a ${gesture} gesture does not swallow the guest play click`, async ({ page }) => {
   // Hold application time only while preparing the deliberately parked reads.
   // Real input actionability can take longer than the normal read deadline.
   const frozenAt = Date.now();
@@ -728,7 +729,7 @@ for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load dur
     await expect(dialog(page)).not.toBeVisible();
     if (gesture === "pointer") await page.mouse.up();
     else await page.keyboard.up("Space");
-    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Friend',exact:true})).toBeVisible();
     // Rendering is deferred while activation is held. Check its success after
     // release, so an error path cannot masquerade as a finished home load.
     await expect(page.getByTestId("home-section-skeleton")).toHaveCount(0);
@@ -746,7 +747,7 @@ for (const gesture of ["pointer", "keyboard"]) test(`finishing the home load dur
   }
 });
 
-test("a stalled startup read recovers without granting guest play", async ({ page }) => {
+test("a stalled startup read recovers before granting guest play", async ({ page }) => {
   let requests = 0, release, resumed;
   const held = new Promise(resolve => { release = resolve; });
   const recoveryStarted = new Promise(resolve => { resumed = resolve; });
@@ -764,7 +765,8 @@ test("a stalled startup read recovers without granting guest play", async ({ pag
     await waitForAccountStartup(page);
     expect(requests).toBeGreaterThanOrEqual(2);
     await page.getByTestId("home-create-game").click();
-    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Friend',exact:true})).toBeVisible();
+    await expect(dialog(page)).not.toBeVisible();
     await expect(page).not.toHaveURL(/#\/game\//);
   } finally { release(); }
 });
@@ -809,7 +811,7 @@ test("switching accounts in another tab retires the old settings form", async ({
   } finally { await sibling.close(); }
 });
 
-test("keyboard board activation opens sign in without losing the board", async ({ page, browser }) => {
+test("keyboard board activation stays view-only until explicit sign in without losing the board", async ({ page, browser }) => {
   const username = uniqueName();
   await register(page, username, { gate: true });
   const gameUrl = page.url();
@@ -833,7 +835,14 @@ test("keyboard board activation opens sign in without losing the board", async (
     await makeAccountMove(owner);
     await expect.poll(() => getHistoryMoveCount(page)).toBeGreaterThan(before);
     await expect(cell).toBeFocused();
+    await expect(page.getByText("Sign in to play this account game.", { exact: false })).toBeVisible();
     await page.keyboard.press("Enter");
+    // Wrong-mode direct links remain inspectable and never turn a board gesture
+    // into implicit account authority. Authentication is a separate action.
+    await expect(dialog(page)).not.toBeVisible();
+    expect(page.url()).toBe(gameUrl);
+    await expect(page.getByTestId("game-board")).toBeVisible();
+    await openPlaySignIn(page);
     await expect(dialog(page).getByRole("heading", { name: "Log in to start playing", exact: true })).toBeVisible();
     await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
     expect(page.url()).toBe(gameUrl);
@@ -918,7 +927,7 @@ test("a delayed play continuation is discarded after a cross-tab account switch"
   try {
     await sibling.goto("/");
     await foreground(page);
-    await page.getByTestId("home-create-game").click();
+    await openPlaySignIn(page);
     await enterUsername(page, first);
     await dialog(page).getByLabel("Password", { exact: true }).fill(password);
     await page.evaluate(() => { window.__holdAccountLists = true; });
@@ -985,7 +994,7 @@ test("a delayed play continuation is discarded after a cross-tab account switch"
 
 test('a failed continuation read preserves the play choice for explicit retry', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId("home-create-game").click();
+  await openPlaySignIn(page);
   await dialog(page).getByRole('button', { name: 'Create account', exact: true }).click();
   const username=uniqueName();
   await enterUsername(page, username);
@@ -1014,6 +1023,7 @@ test('a failed continuation read preserves the play choice for explicit retry', 
 test("long profile names remain accessible to observers without covering the board", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await register(page, uniqueName(), { gate: true });
+  const gameId = decodeURIComponent(new URL(page.url()).hash.match(/^#\/game\/([^?]+)/)[1]);
   await account(page);
   const displayName = profileLayoutDisplayName;
   await dialog(page).getByLabel("Display name", { exact: true }).fill(displayName);
@@ -1044,8 +1054,9 @@ test("long profile names remain accessible to observers without covering the boa
     await expect(profile).toHaveText(displayName);await expect(profile).toHaveAttribute('data-username',username);
   }finally{await observerContext.close();}
   await page.getByRole('link',{name:'Righelt',exact:true}).click();
-  const card=page.locator('[data-home-section-root="my"] .mini-board-card-link-surface').first();
-  await expect(card.locator('.home-card-matchup bdi').first()).toHaveText('You');
+  const card=page.locator(`a.mini-board-card-link-surface[data-game-id="${gameId}"]`);
+  await expect(card).toBeVisible();
+  await expect(card.locator('.game-title-matchup bdi').first()).toHaveText('You');
   await expect(card.locator('.mini-board-preview-status')).toHaveText('Your turn to play');
   await page.screenshot({path:test.info().outputPath('canonical-home-name-desktop.png')});
   await page.setViewportSize({width:390,height:900});

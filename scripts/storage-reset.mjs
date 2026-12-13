@@ -58,7 +58,7 @@ export async function runStorageReset(options,{run,fetcher=fetch,socketFactory,r
   let receipt;
   const execute=(name,sql,configPath=(receipt ? path.join(path.dirname(options.receipt),name===options.oldName?"old-database.wrangler.toml":"new-database.wrangler.toml") : config))=>JSON.parse(run(["d1","execute",name,"--config",configPath,"--remote","--json","--command",sql]));
   const save=receipt=>{mkdirSync(path.dirname(options.receipt),{recursive:true});write(options.receipt,JSON.stringify(receipt,null,2)+"\n",{mode:0o600});};
-  const oldPolicy=()=>execute(options.oldName,"SELECT activated_at,maintenance,canary_account_id IS NOT NULL AS has_canary FROM account_cutover;")[0].results[0];
+  const oldPolicy=()=>execute(options.oldName,"SELECT policy_version,phase,guest_play_enabled,account_play_enabled,account_services_available,account_launched_at,guest_disabled_at,maintenance,canary_account_id IS NOT NULL AS has_canary FROM account_cutover;")[0].results[0];
   if(options.action==="report")return {databases:JSON.parse(run(["d1","list","--json"])),policy:oldPolicy(),counts:execute(options.oldName,"SELECT COUNT(*) AS games,SUM(LENGTH(state_json)) AS projection_bytes FROM live_games;")[0].results};
   if(options.action==="prepare"){
     let existing;try{existing=JSON.parse(read(options.receipt,"utf8"));}catch{}
@@ -88,7 +88,7 @@ export async function runStorageReset(options,{run,fetcher=fetch,socketFactory,r
   if(receipt.oldName!==options.oldName||receipt.newName!==options.newName||!receipt.prepared)throw Error("Receipt does not identify a prepared reset");
   if(options.action==="fence"){
     const policy=oldPolicy();
-    if(policy.activated_at!==null)throw Error("Activated account cutover requires a separate reviewed reset procedure");
+    if(policy.policy_version!==3||policy.phase!=="guest_only"||policy.account_launched_at!==null||policy.guest_disabled_at!==null||policy.account_play_enabled!==0||policy.account_services_available!==0)throw Error("Account coexistence requires a separate reviewed reset procedure");
     receipt.bookmark=JSON.parse(run(["d1","time-travel","info",options.oldName,"--config",path.join(path.dirname(options.receipt),"old-database.wrangler.toml"),"--json"]));save(receipt);
     execute(options.oldName,"UPDATE account_cutover SET maintenance=1 WHERE singleton=1;");
     if(oldPolicy().maintenance!==1)throw Error("Old database was not fenced");
@@ -105,13 +105,13 @@ export async function runStorageReset(options,{run,fetcher=fetch,socketFactory,r
   if(!bootstrap.ok||body.storageGeneration!==receipt.generation)throw Error("Production is not serving the prepared storage generation");
   if(options.action==="reopen"){
     if(!receipt.fenced||oldPolicy().maintenance!==1)throw Error("Old writers must remain fenced before reopening");
-    execute(options.newName,"UPDATE account_cutover SET maintenance=0 WHERE singleton=1 AND activated_at IS NULL;");
+    execute(options.newName,"UPDATE account_cutover SET maintenance=0 WHERE singleton=1 AND policy_version=3 AND phase='guest_only' AND account_launched_at IS NULL AND account_play_enabled=0 AND account_services_available=0;");
     return {reopened:true};
   }
   if(body.maintenance)throw Error("Production is still in maintenance");
   if(options.action==="verify"){
     if(!options.apply)return {generation:receipt.generation,maintenance:body.maintenance,verified:false,next:"Pass --apply to run the disposable gameplay canary"};
-    if(body.accountsRequired)throw Error("This recovery canary is limited to the reviewed guest-mode reset");
+    if(body.phase!=="guest_only"||body.guestPlayEnabled!==true||body.accountPlayEnabled!==false||body.accountServicesAvailable!==false)throw Error("This recovery canary is limited to the reviewed guest-only reset");
     const headers={"content-type":"application/json",[STORAGE_GENERATION_HEADER]:receipt.generation};
     const request=async(route,payload)=>{
       const response=await fetcher(new URL(route,options.origin),{method:payload===undefined?"GET":"POST",headers,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),...(payload===undefined?{}:{body:JSON.stringify(payload)})});

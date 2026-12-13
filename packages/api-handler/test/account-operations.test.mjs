@@ -115,22 +115,29 @@ test("preparation smoke requires closed maintenance and enabled credentials", as
               url.pathname === "/api/health"
                 ? { ok: true, bindings: { db: true, gameRooms: true } }
                 : {
-                    accountsRequired: true,
-                    accountsAvailable: true,
+                    phase: "guest_only",
+                    guestPlayEnabled: true,
+                    accountPlayEnabled: false,
+                    accountServicesAvailable: true,
                     maintenance,
                   },
             ),
     });
     if (maintenance) assert.equal((await work).ok, true);
-    else await assert.rejects(work, /remain closed/);
+    else await assert.rejects(work, /remain guest-only/);
   }
 });
 test("operator exposes no downgrade command and validates immutable ID before building SQL", () => {
-  for (const action of ["reset", "deactivate", "rollback"])
+  for (const action of ["activate", "reset", "deactivate", "rollback", "account-only", "purge"])
     assert.throws(() => cutoverSql(action), /forbidden/);
-  assert.throws(() => cutoverSql("activate", "x'; DROP TABLE accounts"));
-  assert.match(cutoverSql("activate", "a".repeat(32)), /activated_at=COALESCE/);
+  assert.match(cutoverSql("provision"), /account_play_enabled=0,account_services_available=1/);
+  assert.throws(() => cutoverSql("prepare-canary", "x'; DROP TABLE accounts"));
+  assert.match(cutoverSql("prepare-canary", "a".repeat(32)), /account_play_enabled=1/);
+  assert.match(cutoverSql("launch"), /account_launched_at=COALESCE/);
   assert.doesNotMatch(cutoverSql("reopen"), /activated_at\s*=/);
+  assert.match(cutoverSql("guest-rollback"), /account_play_enabled=0,account_services_available=0/);
+  assert.match(cutoverSql("guest-rollback"), /maintenance=1/);
+  assert.match(cutoverSql("reopen-guest"), /account_play_enabled=0 AND account_services_available=0/);
 });
 function smokeFixture({
   cookiePath = "/",
@@ -140,6 +147,7 @@ function smokeFixture({
   storageGeneration = "",
 } = {}) {
   let sequence = 0;
+  let guestId = null;
   const sessions = new Map(),
     calls = [];
   const fetcher = async (url, init) => {
@@ -152,7 +160,15 @@ function smokeFixture({
       data = { ok: true },
       cookie;
     if (route === "/api/shell/bootstrap")
-      data = { accountsRequired: true, accountsAvailable: true, storageGeneration };
+      data = { phase:"coexistence",guestPlayEnabled:true,accountPlayEnabled:true,accountServicesAvailable:true,accountsRequired:false,storageGeneration };
+    else if(route==="/api/shell/games"&&body?.identityId?.startsWith("coexistence-guest-")){
+      guestId=body.gameId;
+      data={game:{id:guestId,ownershipMode:"legacy_guest",gameplayRevision:0,board:{state:{turnIndex:0}},legalActions:[{type:"move",from:{row:0,col:0},to:{row:0,col:1}}],moves:[]}};
+    }else if(guestId&&route===`/api/shell/games/${guestId}/apply`){
+      data={accepted:true,game:{id:guestId,ownershipMode:"legacy_guest",moves:[{}]}};
+    }else if(guestId&&route===`/api/shell/games/${guestId}`){
+      data={game:{id:guestId,ownershipMode:"legacy_guest",moves:[{}]}};
+    }
     else if (route === "/api/auth/login" || route === "/api/auth/password") {
       if (route.endsWith("/password") && revoke) sessions.clear();
       const next = String(++sequence),
@@ -203,7 +219,8 @@ test("account smoke proves distinct browser jars, guarded contexts, legacy prote
     fetcher: fixture.fetcher,
   });
   assert.equal(result.ok, true);
-  assert.ok(result.checks.includes("legacy read-only"));
+  assert.ok(result.checks.includes("wrong-mode guest view-only"));
+  assert.ok(result.checks.includes("signed-out guest create/play/reload"));
   const legacyRead = fixture.calls.find((c) => c.route === "/api/shell/games/legacy");
   assert.equal(legacyRead.headers.Cookie, "");
   assert.ok(fixture.calls.some((c) => c.route === "/api/shell/games/legacy/live"));

@@ -110,3 +110,23 @@ test("/api/health reports missing GAME_ROOMS binding as unhealthy", async () => 
   assert.equal(body.ok, false);
   assert.equal(body.bindings.gameRooms, false);
 });
+
+test("credential outage blocks account entry without changing guest policy", async () => {
+  const policy={activated_at:null,maintenance:0,canary_account_id:"canary",policy_version:3,phase:"coexistence",
+    guest_play_enabled:1,account_play_enabled:1,account_services_available:0,account_launched_at:1,guest_disabled_at:null};
+  const env=buildEnv();
+  env.AUTH_ENABLED="true";
+  env.DB.prepare=()=>({bind(){return this;},async first(){return policy;},async run(){return {success:true};}});
+  for(const route of ["register","login","username","password"]){
+    const response=await handleApiRequest(new Request(`https://righelt.pages.dev/api/auth/${route}`,{
+      method:"POST",headers:{"content-type":"application/json"},body:"{}",
+    }),env);
+    assert.equal(response.status,503,route);
+    assert.equal(response.headers.get("X-Righelt-Failure-Code"),"account_service_unavailable",route);
+    assert.equal((await response.json()).error,"account_service_unavailable",route);
+  }
+  const bootstrap=await (await handleApiRequest(new Request("https://righelt.pages.dev/api/shell/bootstrap"),env)).json();
+  assert.equal(bootstrap.phase,"coexistence");
+  assert.equal(bootstrap.guestPlayEnabled,true);
+  assert.equal(bootstrap.accountServicesAvailable,false);
+});

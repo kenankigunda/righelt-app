@@ -1099,12 +1099,13 @@ const getHomeSectionWhereClause = ({ identityId, section, debug }: Omit<HomeSect
 
   const playerMatchSql = "(player1_identity_id = ?1 OR player2_identity_id = ?1)";
   const unfinished = "outcome_status = 'ongoing'";
-  const ownedGameSql = accountMode ? `(${playerMatchSql} AND ownership_mode = 'account_v1')` : playerMatchSql;
-  const notOwned = accountMode ? "((player1_identity_id IS NOT ?1 AND player2_identity_id IS NOT ?1) OR ownership_mode != 'account_v1')" : "(player1_identity_id IS NOT ?1 AND player2_identity_id IS NOT ?1)";
+  const ownership = `ownership_mode = '${accountMode ? 'account_v1' : 'legacy_guest'}'`;
+  const ownedGameSql = `(${playerMatchSql} AND ${ownership})`;
+  const notOwned = `(${ownership} AND player1_identity_id IS NOT ?1 AND player2_identity_id IS NOT ?1)`;
   const completed = `outcome_status IN (${TERMINAL_OUTCOME_STATUSES.map(status => `'${status}'`).join(',')})`;
   const sectionSql = section === "my" ? `${ownedGameSql} AND (${unfinished})`
     : section === "completed" ? `${ownedGameSql} AND (${completed})`
-    : `(${notOwned} OR (NOT (${unfinished}) AND NOT (${completed})))`;
+    : `(${ownership} AND (${notOwned} OR (NOT (${unfinished}) AND NOT (${completed}))))`;
   const smokeSql = debug ? "AND has_smoke_identity = 0" : "AND has_smoke_identity = 0";
   return {
     sql: `WHERE ${sectionSql} ${smokeSql}`,

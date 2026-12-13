@@ -16,8 +16,13 @@ export async function legacyClientFixture() {
     // legacy transport/journal behavior is exercised.
     const modules = execFileSync('git', ['ls-tree', '-r', '--name-only', LEGACY_CLIENT_REVISION, 'apps/web'], { cwd: root, encoding: 'utf8' })
       .trim().split('\n').filter(file => /\.m?js$/.test(file));
-    const archive = execFileSync('git', ['archive', LEGACY_CLIENT_REVISION, ...modules], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
-    execFileSync('tar', ['-x', '-C', directory], { input: archive });
+    const archivePath = join(directory, 'legacy-client.tar');
+    // Keep the archive off the child-process stdin pipe. Under a busy gate,
+    // macOS can report EPIPE after tar has already exited successfully, which
+    // turns a valid historical fixture into a false test failure.
+    execFileSync('git', ['archive', `--output=${archivePath}`, LEGACY_CLIENT_REVISION, ...modules], { cwd: root });
+    execFileSync('tar', ['-xf', archivePath, '-C', directory]);
+    await rm(archivePath, { force: true });
     await writeFile(join(directory, 'package.json'), '{"type":"module"}');
     const web = join(directory, 'apps/web');
     const source = await readFile(join(web, 'shell/live-transport.js'));

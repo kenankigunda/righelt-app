@@ -109,8 +109,17 @@ test('marble forms and glass settings preserve native errors, focus and the 700p
   await secret.fill(password);
   await expect(secret).not.toHaveAttribute('aria-invalid','true');
   await expect(account.getByTestId('password-requirements').locator('[data-state="met"]')).toHaveCount(3);
+  await expect(account.locator('form')).toHaveAttribute('data-lookup-state','available');
   await page.evaluate(()=>document.fonts.ready);
-  await account.evaluate(async node=>{await Promise.all(node.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+  // Form validation can queue a ResizeObserver-driven height transition after
+  // the current animation list is read. Require a fully quiet two-frame window
+  // before measuring the native press, while keeping size motion observable.
+  await expect.poll(()=>account.evaluate(async node=>{
+    const finite=()=>node.getAnimations({subtree:true}).filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity);
+    await Promise.all(finite().map(animation=>animation.finished.catch(()=>{})));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return finite().filter(animation=>animation.pending||animation.playState==='running').length;
+  })).toBe(0);
   const pressSnapshot = node => {const range=document.createRange();range.selectNodeContents(node);return {box:node.getBoundingClientRect().toJSON(),label:range.getBoundingClientRect().toJSON(),shadow:getComputedStyle(node).boxShadow,transform:getComputedStyle(node).transform,fontStatus:document.fonts.status,active:document.activeElement?.getAttribute('type'),dialogScroll:node.closest('dialog')?.scrollTop,ancestors:[node,...(function*(element){for(let parent=element.parentElement;parent;parent=parent.parentElement)yield parent;})(node)].map(element=>({tag:element.tagName,transform:getComputedStyle(element).transform,animations:element.getAnimations().map(animation=>({state:animation.playState,time:animation.currentTime}))}))};};
   const hit = await submit.boundingBox();
   expect(hit.width).toBeGreaterThanOrEqual(44); expect(hit.height).toBeGreaterThanOrEqual(44);
@@ -158,7 +167,7 @@ test('marble forms and glass settings preserve native errors, focus and the 700p
   await page.setViewportSize({width:701,height:700});
   await openAccount(page); expect(await account.evaluate(node => node.matches(':modal'))).toBe(false);
   await page.keyboard.press('Escape'); await expect(account).not.toBeVisible();
-  await expect(page.getByTestId('account-open')).toBeFocused();
+  await expect(page.getByRole('button',{name:'Open navigation menu',exact:true})).toBeFocused();
 });
 
 test('glass Scenarios and Debug preserve native editing, selection and the 900px flyout boundary', async ({page}, info) => {
@@ -217,7 +226,8 @@ test('glass Scenarios and Debug preserve native editing, selection and the 900px
   const checkedPath=info.outputPath('glass-debug-native-checked.png');await debug.screenshot({path:checkedPath});await info.attach('glass-debug-native-checked',{path:checkedPath,contentType:'image/png'});
   await flag.focus(); await flag.press('Space'); await expect(flag).not.toBeChecked();
   const label = await flag.locator('..').boundingBox();
-  expect(label.width).toBeGreaterThanOrEqual(44); expect(label.height).toBeGreaterThanOrEqual(44);
+  // Firefox can report a 44 CSS-pixel target a few millionths below 44.
+  expect(label.width+0.01).toBeGreaterThanOrEqual(44); expect(label.height+0.01).toBeGreaterThanOrEqual(44);
   const debugScroll=debug.locator('.shell-flyout-scroll');expect(await debugScroll.evaluate(node=>({overflow:node.scrollWidth-node.clientWidth,left:node.scrollLeft}))).toEqual({overflow:0,left:0});
   // This is the real forced-colors opaque fallback. It does not claim to emulate an engine lacking backdrop-filter.
   await page.emulateMedia({forcedColors:'active'});

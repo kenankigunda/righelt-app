@@ -56,7 +56,7 @@ export async function runWriterCanary({action,receiptPath,origin,revision,apply=
   const metaResponse=await fetcher(new URL('/deploy-meta.json',origin),{cache:'no-store',signal:AbortSignal.timeout(15000)});
   assert.equal(metaResponse.ok,true);const meta=await metaResponse.json();assert.equal(meta.commitSha??meta.sha,revision,'Public revision changed');
   const bootResponse=await fetcher(new URL('/api/shell/bootstrap',origin),{cache:'no-store',signal:AbortSignal.timeout(15000)});
-  assert.equal(bootResponse.ok,true);const boot=await bootResponse.json();assert.equal(boot.maintenance,false);assert.equal(boot.accountsRequired,false);
+  assert.equal(bootResponse.ok,true);const boot=await bootResponse.json();assert.equal(boot.maintenance,false);assert.equal(boot.phase,'guest_only');assert.equal(boot.guestPlayEnabled,true);assert.equal(boot.accountPlayEnabled,false);assert.equal(boot.accountServicesAvailable,false);
   let receipt;try{receipt=JSON.parse(readFileSync(file,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
   if(!receipt){assert.equal(action,'plan');receipt={version:1,revision,origin,generation:boot.storageGeneration,gameId:gameId(),controlGameId:gameId(),identityId:'smoke-writer-'+crypto.randomUUID(),commands:[],createdAt:new Date().toISOString()};save(receipt);}
   assert.equal(receipt.version,1);assert.equal(receipt.revision,revision);assert.equal(receipt.origin,origin);assert.equal(receipt.generation,boot.storageGeneration);

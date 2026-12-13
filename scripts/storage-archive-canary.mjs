@@ -60,7 +60,7 @@ export async function runArchiveCanary({action,receiptPath,origin,revision,apply
  const meta=await (await fetcher(new URL('/deploy-meta.json?archive-canary='+revision,origin),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)})).json();
  assert.equal(meta.commitSha,revision,'Production revision differs from requested canary');
  const bootstrapResponse=await fetcher(new URL('/api/shell/bootstrap',origin),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
- const bootstrap=await bootstrapResponse.json();assert.equal(bootstrapResponse.ok,true);assert.equal(bootstrap.maintenance,false);assert.equal(bootstrap.accountsRequired,false,'Canary requires reviewed guest deployment');
+ const bootstrap=await bootstrapResponse.json();assert.equal(bootstrapResponse.ok,true);assert.equal(bootstrap.maintenance,false);assert.equal(bootstrap.phase,'guest_only','Canary requires reviewed guest-only deployment');assert.equal(bootstrap.guestPlayEnabled,true);assert.equal(bootstrap.accountPlayEnabled,false);assert.equal(bootstrap.accountServicesAvailable,false);
  const generation=bootstrap.storageGeneration;assert.match(generation,/^reset-[a-f0-9-]+$/);
  const checkedBuilds=new Set();
  const headers={'content-type':'application/json',[STORAGE_GENERATION_HEADER]:generation};

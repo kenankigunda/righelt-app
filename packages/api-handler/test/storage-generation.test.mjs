@@ -23,7 +23,7 @@ test("reset fencing rejects old HTTP and socket generations before writes", asyn
   }
   assert.throws(() => assertStorageGeneration(new Request("https://test/ws?storageGeneration=previous", {headers:{upgrade:"websocket"}}), env), /storage_reset/);
   assert.doesNotThrow(() => assertStorageGeneration(new Request(`https://test/ws?storageGeneration=${env.STORAGE_GENERATION}`, {headers:{upgrade:"websocket"}}), env));
-  const created = await handleApiRequest(new Request("https://test/api/shell/games", {method:"POST",headers:{[STORAGE_GENERATION_HEADER]:env.STORAGE_GENERATION,"content-type":"application/json"},body:JSON.stringify({gameId:"g",identityId:"actor",selfPlayMode:true})}),env);
+  const created = await handleApiRequest(new Request("https://test/api/shell/games", {method:"POST",headers:{[STORAGE_GENERATION_HEADER]:env.STORAGE_GENERATION,"content-type":"application/json"},body:JSON.stringify({protocolVersion:2,gameId:"g",identityId:"actor",selfPlayMode:true})}),env);
   assert.equal(created.status,200);
   assert.equal((await created.json()).game.id,"g");
   assert.equal(storageRoomName(env,"g"),"reset-20261014:g");

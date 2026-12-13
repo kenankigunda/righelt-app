@@ -44,7 +44,9 @@ export const createFakeGameRooms = (getEnv) => {
     const record = rooms.get(gameId) ?? createRoomRecord(gameId);
     const instance = new GameRoomDO(record.state, getEnv());
     if (typeof instance.setGameId === "function") {
-      void instance.setGameId(gameId);
+      // A storage generation prefixes the Durable Object name, never the
+      // public game ID that the room persists and authorizes.
+      void instance.setGameId(gameId.includes(":") ? gameId.slice(gameId.indexOf(":") + 1) : gameId);
     }
     record.instance = instance;
     for (const socket of record.sockets) {

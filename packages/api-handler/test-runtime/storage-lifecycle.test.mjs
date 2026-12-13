@@ -147,15 +147,14 @@ test("cutover preservation permits cannot grant gameplay or delete before a veri
   try{
     await h.call("create",{gameId:"g",selfPlayMode:true});
     await h.db.prepare("UPDATE live_games SET retention_activity_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-8 days') WHERE game_id='g'").run();
-    await h.db.prepare("INSERT INTO accounts(account_id,username,username_canonical,display_name,created_at,password_hash) VALUES('canary-account-1234','canary','canary','Canary',0,'test-only')").run();
-    await h.db.prepare("UPDATE account_cutover SET activated_at=1,canary_account_id='canary-account-1234' WHERE singleton=1").run();
     for(let i=0;i<8;i++){const result=await h.call("_storage/tick");assert.equal(result.status,200,JSON.stringify(result));if((await h.db.prepare("SELECT status FROM game_archives WHERE game_id='g'").first())?.status==="archived")break;}
     assert.equal((await h.db.prepare("SELECT status FROM game_archives WHERE game_id='g'").first()).status,"archived");
+    await h.db.prepare("UPDATE account_cutover SET maintenance=1 WHERE singleton=1").run();
     await assert.rejects(h.db.prepare("UPDATE live_games SET gameplay_revision=gameplay_revision+1 WHERE game_id='g'").run());
-    await assert.rejects(h.db.prepare("DELETE FROM live_games WHERE game_id='g'").run(),/account_cutover_write_denied/);
+    await assert.rejects(h.db.prepare("DELETE FROM live_games WHERE game_id='g'").run(),/play_policy_write_denied/);
     const row=await h.db.prepare("SELECT event_seq FROM live_games WHERE game_id='g'").first();
     await h.db.prepare("INSERT INTO storage_lifecycle_permits VALUES('g','restore',?,1)").bind(row.event_seq).run();
-    await assert.rejects(h.db.prepare("UPDATE live_games SET gameplay_revision=gameplay_revision+1 WHERE game_id='g'").run(),/account_cutover_write_denied/);
+    await assert.rejects(h.db.prepare("UPDATE live_games SET gameplay_revision=gameplay_revision+1 WHERE game_id='g'").run(),/play_policy_write_denied/);
     await h.db.prepare("DELETE FROM storage_lifecycle_permits WHERE game_id='g'").run();
     assert.equal((await h.db.prepare("SELECT COUNT(*) n FROM account_game_write_permits").first()).n,0);
   }finally{await h.close();}
@@ -263,9 +262,11 @@ for(const activated of [false,true])test(`retained migration preserves cutover a
     const before=await h.db.prepare("SELECT * FROM account_cutover").first();
     for(const name of (await readdir(path.join(root,"db/migrations"))).filter(n=>Number(n.slice(0,4))>=16).sort())await h.db.exec((await readFile(path.join(root,"db/migrations",name),"utf8")).replace(/--[^\n]*/g,"").replace(/\s+/g," "));
     assert.equal((await h.db.prepare("SELECT retention_activity_at FROM live_games WHERE game_id='g'").first()).retention_activity_at,"2026-01-03");
-    assert.deepEqual(await h.db.prepare("SELECT * FROM account_cutover").first(),before);
-    await assert.rejects(h.db.prepare("UPDATE live_games SET state_json='bad' WHERE game_id='g'").run(),/account_cutover_write_denied/);
-    await assert.rejects(h.db.prepare("UPDATE live_games SET gameplay_revision=1 WHERE game_id='g'").run(),/account_cutover_write_denied/);
+    const after=await h.db.prepare("SELECT * FROM account_cutover").first();
+    assert.deepEqual({singleton:after.singleton,activated_at:after.activated_at,maintenance:after.maintenance,canary_account_id:after.canary_account_id},before);
+    assert.deepEqual({policy_version:after.policy_version,phase:after.phase,guest_play_enabled:after.guest_play_enabled,account_play_enabled:after.account_play_enabled,account_services_available:after.account_services_available,account_launched_at:after.account_launched_at,guest_disabled_at:after.guest_disabled_at},{policy_version:3,phase:'guest_only',guest_play_enabled:1,account_play_enabled:0,account_services_available:0,account_launched_at:null,guest_disabled_at:null});
+    await assert.rejects(h.db.prepare("UPDATE live_games SET state_json='bad' WHERE game_id='g'").run(),/play_policy_write_denied/);
+    await assert.rejects(h.db.prepare("UPDATE live_games SET gameplay_revision=1 WHERE game_id='g'").run(),/play_policy_write_denied/);
   }finally{await h.close();}
 });
 
@@ -404,12 +405,10 @@ test("canary sweep isolates its game and skips unrelated cleanup",{timeout:12000
 });
 
 test("metadata format migration preserves saves and commits presence without rewriting history",{timeout:120000},async()=>{
- const h=await harness({STORAGE_METADATA_WRITES_ENABLED:"true"},21);
+ const h=await harness({STORAGE_METADATA_WRITES_ENABLED:"true"});
  try{
   await h.call("create",{gameId:"g",selfPlayMode:true});
   const before=await h.db.prepare("SELECT * FROM game_payloads WHERE game_id='g'").first();
-  const migration=await readFile(path.join(root,"db/migrations/0022_history_metadata_representation.sql"),"utf8");
-  await h.db.exec(migration.replace(/--[^\n]*/g,"").replace(/\s+/g," "));
   assert.deepEqual(await h.db.prepare("SELECT * FROM game_payloads WHERE game_id='g'").first(),before);
   const joined=await h.call("join",{identityId:"viewer",mode:"viewer"});
   assert.equal(joined.status,200,JSON.stringify(joined));
@@ -422,7 +421,7 @@ test("metadata format migration preserves saves and commits presence without rew
   assert.equal(loaded.status,200,JSON.stringify(loaded));
   assert.equal(loaded.body.game.viewers.some(viewer=>viewer.identityId==="viewer"),true);
   await h.db.prepare("UPDATE account_cutover SET maintenance=1 WHERE singleton=1").run();
-  await assert.rejects(h.db.prepare("UPDATE game_payloads SET format_version=1 WHERE game_id='g'").run(),/account_cutover_write_denied/);
+  await assert.rejects(h.db.prepare("UPDATE game_payloads SET format_version=1 WHERE game_id='g'").run(),/play_policy_write_denied/);
  }finally{await h.close();}
 });
 
@@ -561,7 +560,7 @@ export default {async fetch(request,bindings){
   },
   async batch(statements){
    if(input.fault==='maintenance')await bindings.DB.prepare('UPDATE account_cutover SET maintenance=1 WHERE singleton=1').run();
-   if(input.fault==='activation')await bindings.DB.prepare('UPDATE account_cutover SET activated_at=1,canary_account_id=?1 WHERE singleton=1').bind('fixture-canary').run();
+   if(input.fault==='guest-unavailable')await bindings.DB.prepare('UPDATE account_cutover SET guest_play_enabled=0 WHERE singleton=1').run();
    const result=await bindings.DB.batch(statements);batches.push({statements:statements.length,rowsWritten:result.reduce((n,r)=>n+(r.meta?.rows_written??0),0)});return result;
   }
  }};
@@ -606,12 +605,13 @@ test('metadata commits return only format metadata from native D1 and preserve p
    const row=await payload(mode);if(mode==='compression-disabled')assert.equal(row,null);else assert.equal(row.format_version,1);
    fallbacks.push({mode,lookup:saved.lookup});
   }
-  for(const fault of ['maintenance','activation']){
+  for(const fault of ['maintenance','guest-unavailable']){
    await call({seed:true,id:fault});await call({id:fault,note:'Transition'});
    const before={projection:await projection(fault),payload:await payload(fault)};
    const rejected=await call({id:fault,note:'Denied metadata',fault},500);
-   assert.match(rejected.error,/account_cutover_write_denied/);assert.deepEqual({projection:await projection(fault),payload:await payload(fault)},before);
+   assert.match(rejected.error,/play_policy_write_denied/);assert.deepEqual({projection:await projection(fault),payload:await payload(fault)},before);
    if(fault==='maintenance')await db.prepare('UPDATE account_cutover SET maintenance=0 WHERE singleton=1').run();
+   else await db.prepare('UPDATE account_cutover SET guest_play_enabled=1 WHERE singleton=1').run();
   }
   const report={recordedAt:new Date().toISOString(),first:{lookup:first.lookup,batch:first.batches[0],referenceBytes:first.referenceBytes},repeated:{lookup:repeated.lookup,batch:repeated.batches[0],referenceBytes:repeated.referenceBytes},retainedBlobBytes:original.state_blob.length,fallbacks,checks:{formatTransition:true,exactPayload:true,reloadedHistory:true,staleCASRollback:true,missingAndDisabledFallback:true,maintenanceAndActivationRollback:true},scope:'Actual local Workers/D1 result objects. encodedResultBytes is JSON encoding of the returned binding value, not network bytes, CPU, provider rows or billing. Sixty synthetic pass moves, no production data.'};
   if(process.env.METADATA_LOOKUP_EVIDENCE)await writeFile(process.env.METADATA_LOOKUP_EVIDENCE,JSON.stringify(report,null,2)+'\n');

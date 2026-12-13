@@ -124,8 +124,8 @@ export async function boundarySmoke({
         signal: AbortSignal.timeout(15000),
       }),
       b = await r.json();
-    if (!r.ok || !b.accountsRequired || !b.accountsAvailable || !b.maintenance)
-      throw Error("Account preparation must remain closed for play");
+    if (!r.ok || b.phase !== "guest_only" || !b.guestPlayEnabled || b.accountPlayEnabled || !b.accountServicesAvailable || !b.maintenance)
+      throw Error("Account preparation must remain guest-only and closed for play");
   }
   return { ok: true };
 }

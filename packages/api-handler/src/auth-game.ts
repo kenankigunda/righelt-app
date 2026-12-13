@@ -1,6 +1,6 @@
 import { storageRoomName } from "./storage-generation";
 import { STORAGE_GENERATION_HEADER } from "../../shared-types/src/storage-policy";
-import { maintenanceAllowed, type CutoverPolicy } from './account-cutover';
+import { accountServicesAvailable, guestPlayAllowed, maintenanceAllowed, type CutoverPolicy } from './account-cutover';
 import {
   AUTH_PROTOCOL_VERSION,
   AUTH_PROTOCOL_HEADER,
@@ -34,7 +34,7 @@ export type GameAuthEnv = {
   AUTH_ALLOWED_ORIGINS?: string;
   DB: unknown;
 };
-export const authActive = (env: GameAuthEnv) => env.AUTH_REQUIRED === "true" || env.AUTH_ENABLED === "true";
+export const authActive = (env: GameAuthEnv) => Boolean(env.ACCOUNT_POLICY && accountServicesAvailable(env));
 export const authDatabase = (env: GameAuthEnv) =>
   primaryAuthDatabase(env.DB as AuthDatabase);
 export async function readGameAuthority(
@@ -69,15 +69,20 @@ export async function authorizeGameRequest(
   env: GameAuthEnv,
   websocket = false,
 ): Promise<{ request: Request; authority: GameAuthority | null }> {
-  if (!authActive(env)) return { request, authority: null };
-  if (request.method !== "GET" && env.AUTH_ENABLED !== "true") throw new AuthProblem("temporarily_unavailable",503);
   const cleanHeaders = new Headers(request.headers);
   for (const name of [...cleanHeaders.keys()])
     if (name.toLowerCase().startsWith("x-righelt-internal-"))
       cleanHeaders.delete(name);
   request = new Request(request, { headers: cleanHeaders });
   const url = new URL(request.url),
-    authority = await readGameAuthority(request, env);
+    authority = authActive(env) ? await readGameAuthority(request, env) : null;
+  const accountRequested = Boolean(authority || request.headers.has(AUTH_PROTOCOL_HEADER)
+    || request.headers.get(AUTH_REQUEST_HEADER) === '1' || url.searchParams.has('authProtocolVersion') || url.searchParams.has('sessionContext'));
+  if (!accountRequested) {
+    if (request.method !== 'GET' && !guestPlayAllowed(env)) throw new AuthProblem(env.ACCOUNT_POLICY?.maintenance ? 'maintenance' : 'temporarily_unavailable',503);
+    return {request,authority:null};
+  }
+  if (!authActive(env) || request.method !== 'GET' && env.AUTH_ENABLED !== 'true') throw new AuthProblem('temporarily_unavailable',503);
   if (websocket) {
     allowedOrigin(request, env);
     if (
@@ -139,8 +144,10 @@ export async function authorizeGameRequest(
       authority,
     };
   }
-  // Public reads ignore identity supplied in the URL. Empty identity cannot own a seat.
-  url.searchParams.set("identityId", authority?.accountId ?? "");
+  // Authenticated account reads use only session identity. Signed-out direct
+  // links retain a browser viewer ID, but account responses are sanitized and
+  // that ID can never authorize a seat or a write.
+  if (authority) url.searchParams.set("identityId", authority.accountId);
   return { request: new Request(url, request), authority };
 }
 export function gameGuardStatements(
