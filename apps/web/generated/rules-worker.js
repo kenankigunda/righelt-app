@@ -2674,79 +2674,6 @@ var attributeDestructions = (records, moves, actualMoveId) => records.map((recor
   return { ...record, removalPhase, ...causalMoveId ? { causalMoveId } : {} };
 });
 
-// apps/web/generated/packages/shared-types/src/sync-protocol.js
-var LIVE_HISTORY = Object.freeze({ requestHeader: "X-Righelt-Projection", requestValue: "history-v1", socketQuery: "historyProjection", snapshotValue: "summary-v1" });
-var SHARED_OPERATIONS = Object.freeze(["revert-request", "revert-approve", "revert-reject", "revert-rescind", "computer-control"]);
-var SYNC_LIMITS = Object.freeze({ commandsPerRequest: 16, outstandingPerGame: 16, outstandingPerIdentity: 128, commandIdCharacters: 128, historyCacheEntries: 64, envelopeBytes: 64 * 1024, bodyBytes: 1024 * 1024 });
-var SYNC_TIMING = Object.freeze({ requestTimeoutMs: 5e3, recoveryPassMs: 1e4, reconnectAlertMs: 4e3, confirmationBudgetMs: 15e3, connectionFailureMs: 6e4, degradedPollMs: 5e3, degradedSlowPollMs: 3e4, degradedSlowAfterMs: 6e4, heartbeatIntervalMs: 5e3, inboundTimeoutMs: 15e3, retryDelaysMs: Object.freeze([500, 1e3, 2e3, 4e3, 5e3]), maximumRetryAfterMs: 2147483647, retryJitter: 0.2 });
-
-// apps/web/generated/packages/shared-types/src/computer-play.js
-var COMPUTER_TIMING = Object.freeze({ phaseLabelAfterMs: 500, detailAfterMs: 5e3, saveNoticeAfterMs: 1e4, stalledAfterMs: 3e4, renewAfterMs: SYNC_TIMING.heartbeatIntervalMs, leaseMs: SYNC_TIMING.inboundTimeoutMs });
-var COMPUTER_CAPABILITIES = Object.freeze({ resumeHere: "resume-here-v1" });
-var COMPUTER_LIMITS = Object.freeze({ cachedModels: 2, historyPage: 100, attemptPage: 20, checkpointEvery: 50, noteCharacters: 2e3, attemptBytes: 256 * 1024 });
-var COMPUTER_PROFILES = Object.freeze({
-  babs: Object.freeze({ name: "Babs", version: "experimental-v1", simulations: 8, temperature: 1, maxValueGap: 0.1 }),
-  tau: Object.freeze({ name: "Tau", version: "experimental-v1", simulations: 32, temperature: 0.5, maxValueGap: 0.05 }),
-  horus: Object.freeze({ name: "Horus", version: "experimental-v1", simulations: 128, temperature: 0.1, maxValueGap: 0.01 })
-});
-var LEGACY_COMPUTER_MODEL = Object.freeze({
-  id: "initial-1554",
-  sha256: "748fcc5e7346900ead62a241002c50ca1012ef8857c73c3eb71e308b955d0490",
-  bytes: 411327,
-  checkpoint: "04302e437e01868cc48a237df3c3e8621d84dade628511324b6a3e6e438d6291",
-  url: "/computer/models/initial-1554.onnx",
-  experimental: true
-});
-var CURRENT_COMPUTER_MODEL = Object.freeze({
-  id: "trained-20261029-1086",
-  sha256: "f5b0f38763f290eaecf7f1958738342bb327f42efe95b5021b1f59b2b78f8a0f",
-  bytes: 322842,
-  checkpoint: "fece7b0b299f3980e257c6c1f29e6f5e5162e32026d73875e78e6c38719c4e44",
-  url: "/computer/models/trained-20261029-1086.onnx",
-  experimental: true
-});
-var CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
-  id: "candidate-a-20261120-2323",
-  sha256: "1229c22869d8122a5b3b2add4bdd4e0d0e0dcd82df063cf7ff31b20cab179c0e",
-  bytes: 322842,
-  checkpoint: "e4a41c636dfa3a98f0973a5023e0fe5883dfd8d592b0df27be034cd547543af5",
-  url: "/computer/models/candidate-a-20261120-2323.onnx",
-  experimental: true
-});
-var CANDIDATE_B_COMPUTER_MODEL = Object.freeze({
-  id: "candidate-b-20261124-1230",
-  sha256: "961e218328cea1b3d347e130e1f99f0e97152935a69190b6a38b26b99f07dd00",
-  bytes: 322842,
-  checkpoint: "c2cdc2ee1c32f066bec627f5a53ec8faea77cdff7bda922a9546321f9abfdb8c",
-  url: "/computer/models/candidate-b-20261124-1230.onnx",
-  experimental: true
-});
-var CANDIDATE_C_COMPUTER_MODEL = Object.freeze({
-  id: "candidate-c-20261124-2626",
-  sha256: "c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e",
-  bytes: 322842,
-  checkpoint: "4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645",
-  url: "/computer/models/candidate-c-20261124-2626.onnx",
-  experimental: true
-});
-var COMPUTER_MODEL_CHOICES = Object.freeze([
-  Object.freeze({ id: CURRENT_COMPUTER_MODEL.id, label: "Incumbent" }),
-  Object.freeze({ id: CANDIDATE_A_COMPUTER_MODEL.id, label: "Candidate A" }),
-  Object.freeze({ id: CANDIDATE_B_COMPUTER_MODEL.id, label: "Candidate B" }),
-  Object.freeze({ id: CANDIDATE_C_COMPUTER_MODEL.id, label: "Candidate C" })
-]);
-var LEGACY_COMPUTER_MODEL_ID = "initial-1554";
-var COMPUTER_MODELS = Object.freeze({
-  [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
-  [CURRENT_COMPUTER_MODEL.id]: CURRENT_COMPUTER_MODEL,
-  [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
-  [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
-  [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL
-});
-function computerProfileFor(control, side, turnIndex) {
-  return !control || control.manual || control.takeoverTurn === turnIndex ? null : control.seats[side === "P1" ? "p1" : "p2"];
-}
-
 // apps/web/generated/packages/shared-types/src/shell-live-turn.js
 var getNextSeat = (seat) => seat === "Player 1" ? "Player 2" : "Player 1";
 var getSideForSeat = (seat) => seat === "Player 1" ? "P1" : "P2";
@@ -2791,6 +2718,108 @@ var finalizeResolvedTurn = ({ state, activeTurn, endedAt, resolveToStability: re
   );
   return { nextState, nextTurn };
 };
+
+// apps/web/generated/packages/shared-types/src/sync-protocol.js
+var LIVE_HISTORY = Object.freeze({ requestHeader: "X-Righelt-Projection", requestValue: "history-v1", socketQuery: "historyProjection", snapshotValue: "summary-v1" });
+var SHARED_OPERATIONS = Object.freeze(["revert-request", "revert-approve", "revert-reject", "revert-rescind", "computer-control"]);
+var SYNC_LIMITS = Object.freeze({ commandsPerRequest: 16, outstandingPerGame: 16, outstandingPerIdentity: 128, commandIdCharacters: 128, historyCacheEntries: 64, envelopeBytes: 64 * 1024, bodyBytes: 1024 * 1024 });
+var SYNC_TIMING = Object.freeze({ requestTimeoutMs: 5e3, recoveryPassMs: 1e4, reconnectAlertMs: 4e3, confirmationBudgetMs: 15e3, connectionFailureMs: 6e4, degradedPollMs: 5e3, degradedSlowPollMs: 3e4, degradedSlowAfterMs: 6e4, heartbeatIntervalMs: 5e3, inboundTimeoutMs: 15e3, retryDelaysMs: Object.freeze([500, 1e3, 2e3, 4e3, 5e3]), maximumRetryAfterMs: 2147483647, retryJitter: 0.2 });
+
+// apps/web/generated/packages/shared-types/src/computer-response.js
+var FAST_COMPUTER_RESPONSE_POLICY = "fast500-v1";
+var COMPUTER_RESPONSE_LIMITS = Object.freeze({
+  responseMilliseconds: 15e3,
+  laterRushSearchMilliseconds: 500,
+  finalizationReserveMilliseconds: 50
+});
+
+// apps/web/generated/packages/shared-types/src/computer-play.js
+var COMPUTER_TIMING = Object.freeze({ phaseLabelAfterMs: 500, detailAfterMs: 5e3, saveNoticeAfterMs: 1e4, stalledAfterMs: 3e4, renewAfterMs: SYNC_TIMING.heartbeatIntervalMs, leaseMs: SYNC_TIMING.inboundTimeoutMs });
+var COMPUTER_CAPABILITIES = Object.freeze({ resumeHere: "resume-here-v1" });
+var COMPUTER_LIMITS = Object.freeze({ cachedModels: 2, historyPage: 100, attemptPage: 20, checkpointEvery: 50, noteCharacters: 2e3, attemptBytes: 256 * 1024 });
+var COMPUTER_PROFILES = Object.freeze({
+  babs: Object.freeze({ name: "Babs", version: "experimental-v1", simulations: 8, temperature: 1, maxValueGap: 0.1 }),
+  tau: Object.freeze({ name: "Tau", version: "experimental-v1", simulations: 32, temperature: 0.5, maxValueGap: 0.05 }),
+  horus: Object.freeze({ name: "Horus", version: "experimental-v1", simulations: 128, temperature: 0.1, maxValueGap: 0.01 })
+});
+var LEGACY_COMPUTER_MODEL = Object.freeze({
+  id: "initial-1554",
+  sha256: "748fcc5e7346900ead62a241002c50ca1012ef8857c73c3eb71e308b955d0490",
+  bytes: 411327,
+  checkpoint: "04302e437e01868cc48a237df3c3e8621d84dade628511324b6a3e6e438d6291",
+  url: "/computer/models/initial-1554.onnx",
+  experimental: true
+});
+var OCTOBER_2026_COMPUTER_MODEL = Object.freeze({
+  id: "trained-20261029-1086",
+  sha256: "f5b0f38763f290eaecf7f1958738342bb327f42efe95b5021b1f59b2b78f8a0f",
+  bytes: 322842,
+  checkpoint: "fece7b0b299f3980e257c6c1f29e6f5e5162e32026d73875e78e6c38719c4e44",
+  url: "/computer/models/trained-20261029-1086.onnx",
+  experimental: true
+});
+var DECEMBER_2026_COMPUTER_MODEL = Object.freeze({
+  id: "trained-20261212-0064",
+  sha256: "fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544",
+  bytes: 322842,
+  checkpoint: "eb0ed08d9206ac7984d89362ed6d75ac22a73d39a0bb6776d176b8a0be95fb4c",
+  url: "/computer/models/trained-20261212-0064.onnx",
+  experimental: true
+});
+var CURRENT_COMPUTER_MODEL = Object.freeze({
+  id: "trained-20261212-0064",
+  sha256: "fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544",
+  bytes: 322842,
+  checkpoint: "eb0ed08d9206ac7984d89362ed6d75ac22a73d39a0bb6776d176b8a0be95fb4c",
+  url: "/computer/models/trained-20261212-0064.onnx",
+  experimental: true
+});
+var CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
+  id: "candidate-a-20261120-2323",
+  sha256: "1229c22869d8122a5b3b2add4bdd4e0d0e0dcd82df063cf7ff31b20cab179c0e",
+  bytes: 322842,
+  checkpoint: "e4a41c636dfa3a98f0973a5023e0fe5883dfd8d592b0df27be034cd547543af5",
+  url: "/computer/models/candidate-a-20261120-2323.onnx",
+  experimental: true
+});
+var CANDIDATE_B_COMPUTER_MODEL = Object.freeze({
+  id: "candidate-b-20261124-1230",
+  sha256: "961e218328cea1b3d347e130e1f99f0e97152935a69190b6a38b26b99f07dd00",
+  bytes: 322842,
+  checkpoint: "c2cdc2ee1c32f066bec627f5a53ec8faea77cdff7bda922a9546321f9abfdb8c",
+  url: "/computer/models/candidate-b-20261124-1230.onnx",
+  experimental: true
+});
+var CANDIDATE_C_COMPUTER_MODEL = Object.freeze({
+  id: "candidate-c-20261124-2626",
+  sha256: "c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e",
+  bytes: 322842,
+  checkpoint: "4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645",
+  url: "/computer/models/candidate-c-20261124-2626.onnx",
+  experimental: true
+});
+var COMPUTER_MODEL_CHOICES = Object.freeze([
+  Object.freeze({ id: CURRENT_COMPUTER_MODEL.id, label: "Current opponent" }),
+  Object.freeze({ id: OCTOBER_2026_COMPUTER_MODEL.id, label: "Previous opponent" }),
+  Object.freeze({ id: CANDIDATE_A_COMPUTER_MODEL.id, label: "Candidate A" }),
+  Object.freeze({ id: CANDIDATE_B_COMPUTER_MODEL.id, label: "Candidate B" }),
+  Object.freeze({ id: CANDIDATE_C_COMPUTER_MODEL.id, label: "Candidate C" })
+]);
+var LEGACY_COMPUTER_MODEL_ID = "initial-1554";
+var COMPUTER_MODELS = Object.freeze({
+  [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
+  [OCTOBER_2026_COMPUTER_MODEL.id]: OCTOBER_2026_COMPUTER_MODEL,
+  [DECEMBER_2026_COMPUTER_MODEL.id]: DECEMBER_2026_COMPUTER_MODEL,
+  [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
+  [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
+  [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL
+});
+var COMPUTER_MODEL_SEARCH_POLICIES = Object.freeze({
+  [DECEMBER_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY
+});
+function computerProfileFor(control, side, turnIndex) {
+  return !control || control.manual || control.takeoverTurn === turnIndex ? null : control.seats[side === "P1" ? "p1" : "p2"];
+}
 
 // apps/web/generated/packages/shared-types/src/history.js
 var getNextDisplayMoveNumber = (moves) => {

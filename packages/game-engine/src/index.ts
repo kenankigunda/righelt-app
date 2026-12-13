@@ -17,3 +17,5 @@ export * from "./removals";
 export * from "./destruction-attribution";
 
 export * from '../../shared-types/src/retreat-rules';
+
+export * from "./action-ending";

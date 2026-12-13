@@ -14,3 +14,4 @@ export * from "./decision-cache.js";
 export * from "./removals.js";
 export * from "./destruction-attribution.js";
 export * from '../../shared-types/src/retreat-rules.js';
+export * from "./action-ending.js";

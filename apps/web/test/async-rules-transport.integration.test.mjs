@@ -29,7 +29,7 @@ const fixture = async (t, transformState = state => state) => {
   const store=createLiveTransportStore({storage,commandJournal:journal,rulesExecutor:rules,shouldDeferCommandSend:()=>defer,
     fetcher:async(url,init)=>{requests.push({url,init});if(failWrites&&init.method==='POST')throw Error('lost response');return Response.json({ok:true,protocolVersion:2,game,eventSeq:1},{headers:{[ACTION_CONTRACT_HEADER]:String(ACTION_CONTRACT_VERSION)}});}});
   t.after(()=>store.retire()); store.setRulesActiveGame(game.id); await store.loadGame(game.id);
-  const move=()=>store.applyGameAction({gameId:game.id,state,action:game.legalActions.find(a=>a.type==='move')});
+  const move=(options={})=>store.applyGameAction({gameId:game.id,state,action:game.legalActions.find(a=>a.type==='move'),...options});
   const waitForJob=async()=>{const job=await rules.started;assert.equal(rules.calls.length,1);return job;};
   return {rules,game,store,saved,requests,move,waitForJob,journal,storage,allowFailedSends:()=>{defer=false;failWrites=true;}};
 };
@@ -139,4 +139,15 @@ test('reload compares nonidentical saved boards off-thread and cancels on naviga
   t.after(()=>reloaded.retire());reloaded.setRulesActiveGame(current.id);await reloaded.loadGame(current.id);
   await checkStarted;assert.ok(check);assert.deepEqual(sent,[]);
   reloaded.setRulesActiveGame(null);release(true);await tick();await tick();assert.deepEqual(sent,[]);assert.equal(f.saved.length,1);
+});
+
+test('local response deadline expires during async rules: no journal, optimistic move, or request',async t=>{
+ const f=await fixture(t);let live=true;const operation=f.move({admissionGuard:()=>live}),rejected=assert.rejects(operation,{code:'computer_response_budget'});const job=await f.waitForJob();live=false;job.resolve();await rejected;assert.equal(f.saved.length,0);assert.equal(f.store.getGameViewModel(f.game.id).pendingCommandCount,0);assert.equal(f.requests.filter(r=>r.init.method==='POST').length,0);
+});
+test('local deadline checked after asynchronous fingerprint and before projection',async t=>{
+ const f=await fixture(t);let checks=0;await assert.rejects(f.move({admissionGuard:()=>++checks<2}),{code:'computer_response_budget'});assert.equal(f.rules.calls.length,0);assert.equal(f.saved.length,0);
+});
+test('once journal admission starts, later response expiry cannot erase or recreate the durable command',async t=>{
+ const f=await fixture(t);let live=true,entered,release;const started=new Promise(r=>entered=r),gate=new Promise(r=>release=r);f.journal.admit=async envelope=>{f.saved.push(envelope);entered();await gate;};
+ const operation=f.move({admissionGuard:()=>live});(await f.waitForJob()).resolve();await started;live=false;release();const accepted=await operation;assert.equal(accepted.accepted,true);assert.equal(f.saved.length,1);assert.equal(f.store.getGameViewModel(f.game.id).pendingCommandCount,1);assert.equal(JSON.stringify(f.saved[0]).includes('admissionGuard'),false);
 });

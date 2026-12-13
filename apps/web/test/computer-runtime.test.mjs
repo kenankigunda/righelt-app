@@ -8,7 +8,7 @@ import {CURRENT_COMPUTER_MODEL} from '../generated/packages/shared-types/src/com
 function fixture() {
   const timers = new Map(); let next = 0;
   const worker = { postMessage(message) { this.message = message; }, terminate() { this.terminated = true; } };
-  const runtime = new ComputerRuntime({ timers: { setTimeout(fn, ms) { assert.equal(ms, 30000); timers.set(++next, fn); return next; }, clearTimeout(id) { timers.delete(id); } } });
+  const runtime = new ComputerRuntime({ timers: { setTimeout(fn, ms) { assert.ok(ms===30000||ms>0&&ms<=15000); timers.set(++next, fn); return next; }, clearTimeout(id) { timers.delete(id); } } });
   runtime.worker = worker;
   return { runtime, worker, timers, send: value => runtime.receive(worker, { ...worker.message, ...value }) };
 }

@@ -1,4 +1,5 @@
-import { COMPUTER_LIMITS, COMPUTER_TIMING, COMPUTER_PROFILES, getComputerModel } from '../generated/packages/shared-types/src/computer-play.js';
+import {FAST_COMPUTER_RESPONSE_POLICY, COMPUTER_RESPONSE_LIMITS} from '../generated/packages/shared-types/src/computer-response.js';
+import { COMPUTER_LIMITS, COMPUTER_TIMING, COMPUTER_PROFILES, getComputerModel, computerModelSearchPolicy } from '../generated/packages/shared-types/src/computer-play.js';
 import { deterministicStateHash } from '../generated/packages/game-engine/src/hash.js';
 import { fetchVerifiedAsset, sha256 } from './verified-assets.js';
 import { fetchComputerResource, computerNetworkError } from './computer-recovery.js';
@@ -32,28 +33,28 @@ export async function loadComputerModel(model, { signal, onProgress, cacheStorag
 
 /** One real worker per runtime. Cancellation destroys it, including blocked WASM work. */
 export class ComputerRuntime {
-  constructor({ workerFactory = url => new Worker(url, { type: 'module' }), timers = globalThis, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
-    Object.assign(this, { workerFactory, timers, fetchImpl });
-    this.generation = 0; this.requestId = 0; this.worker = null; this.pending = null; this.modelId = null; this.controller = null;
+  constructor({ workerFactory = url => new Worker(url, { type: 'module' }), timers = globalThis, fetchImpl = (...args) => globalThis.fetch(...args), now = () => performance.now() } = {}) {
+    Object.assign(this, { workerFactory, timers, fetchImpl, now });
+    this.generation = 0; this.requestId = 0; this.worker = null; this.pending = null; this.modelId = null; this.controller = null; this.supportedSearchPolicies = [];
   }
   cancel(reason = 'cancelled', {preserveIdle = false} = {}) {
     const keepWorker = preserveIdle && Boolean(this.worker && this.modelId && !this.pending && !this.controller);
     this.generation++;
     this.controller?.abort(reason); this.controller = null;
     if (!keepWorker) {
-      this.worker?.terminate(); this.worker = null; this.modelId = null;
+      this.worker?.terminate(); this.worker = null; this.modelId = null; this.supportedSearchPolicies = [];
       if (this.workerUrl) { URL.revokeObjectURL(this.workerUrl); this.workerUrl = null; }
     }
     const pending = this.pending; this.pending = null;
     if (pending) { this.timers.clearTimeout(pending.timer); pending.reject(new Error(reason)); }
   }
-  request(message, onProgress = () => {}) {
+  request(message, onProgress = () => {}, deadlineMs = null) {
     if (!this.worker || this.pending) throw new Error('computer_runtime_busy');
     const generation = this.generation, id = ++this.requestId;
     const metadata = message.metadata ? { ...message.metadata, generation } : undefined;
     const expected = { initialize: 'initialized', compute: 'computed', evaluateBatch: 'evaluated-batch' }[message.type];
     return new Promise((resolve, reject) => {
-      const pending = { id, generation, metadata, expected, resolve, reject, onProgress, work: 0 };
+      const pending = { id, generation, metadata, expected, resolve, reject, onProgress, work: 0, deadlineMs };
       const reset = () => { this.timers.clearTimeout(pending.timer); pending.timer = this.timers.setTimeout(() => this.cancel('no-progress'), COMPUTER_TIMING.stalledAfterMs); };
       pending.reset = reset; reset(); this.pending = pending;
       try { this.worker.postMessage({ ...message, ...(metadata ? { metadata } : {}), generation, id }); }
@@ -64,6 +65,7 @@ export class ComputerRuntime {
     const pending = this.pending;
     if (worker !== this.worker || !pending || pending.generation !== this.generation || data.id !== pending.id) return;
     if (data.generation !== pending.generation || JSON.stringify(data.metadata) !== JSON.stringify(pending.metadata)) { this.cancel('stale-result'); return; }
+    if (pending.deadlineMs !== null && this.now() >= pending.deadlineMs) { this.cancel('computer_response_budget'); return; }
     if (data.type === 'progress') {
       // A phase label or repeated heartbeat cannot indefinitely keep stalled work alive.
       const work = data.work ?? data.completed;
@@ -75,7 +77,11 @@ export class ComputerRuntime {
     this.timers.clearTimeout(pending.timer); this.pending = null; pending.resolve(data);
   }
   async prepare(modelId, onProgress = () => {}) {
-    if (this.modelId === modelId && this.worker) return;
+    const requiredPolicy=computerModelSearchPolicy(modelId);
+    if (this.modelId === modelId && this.worker) {
+      if(requiredPolicy&&!this.supportedSearchPolicies.includes(requiredPolicy))throw Error('runtime-incompatible');
+      return;
+    }
     this.cancel('preparing');
     const preparingGeneration = this.generation;
     try {
@@ -103,22 +109,33 @@ export class ComputerRuntime {
     const worker = this.worker = this.workerFactory(this.workerUrl);
     worker.onmessage = ({ data }) => this.receive(worker, data);
     worker.onerror = worker.onmessageerror = () => { if (this.worker === worker) this.cancel('worker-error'); };
-    await this.request({ type: 'initialize', bytes: model.bytes, runtimeMjsBytes, runtimeWasmBytes, runtimeVersion: manifest.runtimeVersion, modelVersion: descriptor.sha256 }, onProgress);
+    const initialized=await this.request({ type: 'initialize', bytes: model.bytes, runtimeMjsBytes, runtimeWasmBytes, runtimeVersion: manifest.runtimeVersion, modelVersion: descriptor.sha256 }, onProgress);
+    if(requiredPolicy&&(!Array.isArray(initialized.supportedSearchPolicies)||!initialized.supportedSearchPolicies.includes(requiredPolicy)))throw Error('runtime-incompatible');
     if (generation !== this.generation) throw new Error('cancelled');
     if (this.controller === controller) this.controller = null;
+    this.supportedSearchPolicies=Array.isArray(initialized.supportedSearchPolicies)?[...initialized.supportedSearchPolicies]:[];
     this.modelId = modelId; this.cacheAvailable = model.cached;
     } catch (error) { if (this.generation === preparingGeneration) this.cancel(error.message); throw error; }
   }
-  async compute({ gameId, gameplayRevision, state, modelId, profile, seed, controlGeneration, analysis = false }, onProgress) {
+  async compute({ gameId, gameplayRevision, state, modelId, profile, seed, controlGeneration, analysis = false, responseBudget }, onProgress) {
+    const descriptor = getComputerModel(modelId);
+    const fast = !analysis && computerModelSearchPolicy(modelId) === FAST_COMPUTER_RESPONSE_POLICY;
+    const remaining = responseBudget?.remainingMilliseconds ?? COMPUTER_RESPONSE_LIMITS.responseMilliseconds;
+    if(fast && (!Number.isFinite(remaining)||remaining<=0||remaining>COMPUTER_RESPONSE_LIMITS.responseMilliseconds))throw Error('computer_response_budget');
+    const deadline = fast ? this.now()+remaining : null;
     const preparation = this.prepare(modelId, onProgress);
     // prepare() synchronously advances the generation when cold. Capture only
     // after invoking it, then reject an obsolete continuation without
     // cancelling a replacement worker or request.
     const generation = this.generation;
+    const timer = deadline===null ? null : this.timers.setTimeout(()=>{if(generation===this.generation)this.cancel('computer_response_budget');}, Math.max(1,deadline-this.now()));
+    try {
     await preparation;
+    if (deadline!==null && this.now()>=deadline)throw Error('computer_response_budget');
     if (generation !== this.generation || this.modelId !== modelId || !this.worker) throw new Error('cancelled');
     if (!COMPUTER_PROFILES[profile]) throw new Error('invalid-profile');
     const settings = { ...COMPUTER_PROFILES[analysis ? 'horus' : profile], ...(analysis ? { temperature: 0, maxValueGap: 0 } : {}) };
-    return this.request({ type: 'compute', state, profile: settings, metadata: { gameId, gameplayRevision, fingerprint: deterministicStateHash(state), modelVersion: getComputerModel(modelId).sha256, profileVersion: settings.version, seed, controlGeneration } }, onProgress);
+    return await this.request({ type: 'compute', state, profile: settings, ...(fast?{searchPolicy:FAST_COMPUTER_RESPONSE_POLICY,responseBudget:{remainingMilliseconds:Math.max(0,deadline-this.now()),localIndex:responseBudget?.localIndex??0}}:{}), metadata: { gameId, gameplayRevision, fingerprint: deterministicStateHash(state), modelVersion: getComputerModel(modelId).sha256, profileVersion: settings.version, seed, controlGeneration } }, onProgress, deadline);
+    } finally { if(timer!==null)this.timers.clearTimeout(timer); }
   }
 }

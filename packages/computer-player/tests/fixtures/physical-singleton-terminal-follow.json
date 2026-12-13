@@ -1,0 +1,2603 @@
+{
+  "sourceSha256": "cca22d38ed0f1757c074a1f17c0e5ca7e07c5df05cdb68b2e4a8196fb2c439da",
+  "sourceScope": "Exposed accepted development Follow; actual API p1_win after same-sequence finality.",
+  "beforeState": {
+    "boardSize": 10,
+    "sideToMove": "P1",
+    "turnIndex": 62,
+    "pieces": [
+      {
+        "id": "C1",
+        "owner": "P1",
+        "kind": "commander",
+        "position": {
+          "row": 2,
+          "col": 7
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-1",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 5
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-10",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-11",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 3,
+          "col": 2
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-12",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 8
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-13",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 7
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-14",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 7,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-16",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 9,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-17",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 3
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-19",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 7
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-2",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 1,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-20",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 3,
+          "col": 0
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-21",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 1
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": true,
+        "pushed": false
+      },
+      {
+        "id": "U1-22",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-3",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 1,
+          "col": 8
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-4",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 2,
+          "col": 8
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-5",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 3
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-6",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 5
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-7",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 3,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-8",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 2,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-9",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-10",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 9,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-11",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 1
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-12",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 7,
+          "col": 2
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-4",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 1
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-6",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 0
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-7",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 5
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-8",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 3
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-9",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      }
+    ],
+    "continuation": {
+      "type": "push",
+      "owner": "P1",
+      "attackerOwner": "P1",
+      "phase": "follow",
+      "frozenOwner": "P1",
+      "chainLength": 1,
+      "followPoint": {
+        "row": 5,
+        "col": 2
+      },
+      "followGroupPieceIds": [
+        "U1-1",
+        "U1-10",
+        "U1-17",
+        "U1-21",
+        "U1-22",
+        "U1-5",
+        "U1-6",
+        "U1-9"
+      ],
+      "frozenPieceStatesById": {
+        "C1": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-1": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-10": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-11": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-12": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-13": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-14": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-16": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-17": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-19": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-2": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-20": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-21": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-22": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-3": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-4": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-5": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-6": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-7": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-8": {
+          "supplied": true,
+          "commanded": true
+        },
+        "U1-9": {
+          "supplied": true,
+          "commanded": true
+        }
+      }
+    },
+    "outcome": {
+      "status": "ongoing"
+    },
+    "artifacts": {
+      "mode": "full",
+      "supply": [
+        {
+          "player": "P1",
+          "reachability": [
+            "C1",
+            "U1-1",
+            "U1-10",
+            "U1-11",
+            "U1-12",
+            "U1-13",
+            "U1-14",
+            "U1-16",
+            "U1-17",
+            "U1-19",
+            "U1-2",
+            "U1-20",
+            "U1-21",
+            "U1-22",
+            "U1-3",
+            "U1-4",
+            "U1-5",
+            "U1-6",
+            "U1-7",
+            "U1-8",
+            "U1-9"
+          ],
+          "shortestPathByPieceId": {
+            "C1": [
+              {
+                "row": 2,
+                "col": 7
+              },
+              {
+                "row": 1,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-1": [
+              {
+                "row": 5,
+                "col": 5
+              },
+              {
+                "row": 4,
+                "col": 5
+              },
+              {
+                "row": 3,
+                "col": 5
+              },
+              {
+                "row": 2,
+                "col": 5
+              },
+              {
+                "row": 1,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-10": [
+              {
+                "row": 5,
+                "col": 4
+              },
+              {
+                "row": 4,
+                "col": 4
+              },
+              {
+                "row": 3,
+                "col": 4
+              },
+              {
+                "row": 2,
+                "col": 4
+              },
+              {
+                "row": 1,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-11": [
+              {
+                "row": 3,
+                "col": 2
+              },
+              {
+                "row": 2,
+                "col": 2
+              },
+              {
+                "row": 1,
+                "col": 2
+              },
+              {
+                "row": 0,
+                "col": 2
+              },
+              {
+                "row": 0,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-12": [
+              {
+                "row": 4,
+                "col": 8
+              },
+              {
+                "row": 3,
+                "col": 8
+              },
+              {
+                "row": 2,
+                "col": 8
+              },
+              {
+                "row": 1,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-13": [
+              {
+                "row": 6,
+                "col": 7
+              },
+              {
+                "row": 5,
+                "col": 7
+              },
+              {
+                "row": 4,
+                "col": 7
+              },
+              {
+                "row": 3,
+                "col": 7
+              },
+              {
+                "row": 2,
+                "col": 7
+              },
+              {
+                "row": 1,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-14": [
+              {
+                "row": 7,
+                "col": 6
+              },
+              {
+                "row": 6,
+                "col": 6
+              },
+              {
+                "row": 5,
+                "col": 6
+              },
+              {
+                "row": 4,
+                "col": 6
+              },
+              {
+                "row": 3,
+                "col": 6
+              },
+              {
+                "row": 2,
+                "col": 6
+              },
+              {
+                "row": 1,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-16": [
+              {
+                "row": 9,
+                "col": 6
+              },
+              {
+                "row": 8,
+                "col": 6
+              },
+              {
+                "row": 7,
+                "col": 6
+              },
+              {
+                "row": 6,
+                "col": 6
+              },
+              {
+                "row": 5,
+                "col": 6
+              },
+              {
+                "row": 4,
+                "col": 6
+              },
+              {
+                "row": 3,
+                "col": 6
+              },
+              {
+                "row": 2,
+                "col": 6
+              },
+              {
+                "row": 1,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-17": [
+              {
+                "row": 5,
+                "col": 3
+              },
+              {
+                "row": 4,
+                "col": 3
+              },
+              {
+                "row": 3,
+                "col": 3
+              },
+              {
+                "row": 2,
+                "col": 3
+              },
+              {
+                "row": 1,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-19": [
+              {
+                "row": 4,
+                "col": 7
+              },
+              {
+                "row": 3,
+                "col": 7
+              },
+              {
+                "row": 2,
+                "col": 7
+              },
+              {
+                "row": 1,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-2": [
+              {
+                "row": 1,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-20": [
+              {
+                "row": 3,
+                "col": 0
+              },
+              {
+                "row": 2,
+                "col": 0
+              },
+              {
+                "row": 1,
+                "col": 0
+              },
+              {
+                "row": 0,
+                "col": 0
+              },
+              {
+                "row": 0,
+                "col": 1
+              },
+              {
+                "row": 0,
+                "col": 2
+              },
+              {
+                "row": 0,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-21": [
+              {
+                "row": 5,
+                "col": 1
+              },
+              {
+                "row": 5,
+                "col": 2
+              },
+              {
+                "row": 4,
+                "col": 2
+              },
+              {
+                "row": 3,
+                "col": 2
+              },
+              {
+                "row": 2,
+                "col": 2
+              },
+              {
+                "row": 1,
+                "col": 2
+              },
+              {
+                "row": 0,
+                "col": 2
+              },
+              {
+                "row": 0,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-22": [
+              {
+                "row": 5,
+                "col": 6
+              },
+              {
+                "row": 4,
+                "col": 6
+              },
+              {
+                "row": 3,
+                "col": 6
+              },
+              {
+                "row": 2,
+                "col": 6
+              },
+              {
+                "row": 1,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-3": [
+              {
+                "row": 1,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-4": [
+              {
+                "row": 2,
+                "col": 8
+              },
+              {
+                "row": 1,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-5": [
+              {
+                "row": 4,
+                "col": 3
+              },
+              {
+                "row": 3,
+                "col": 3
+              },
+              {
+                "row": 2,
+                "col": 3
+              },
+              {
+                "row": 1,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 3
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-6": [
+              {
+                "row": 4,
+                "col": 5
+              },
+              {
+                "row": 3,
+                "col": 5
+              },
+              {
+                "row": 2,
+                "col": 5
+              },
+              {
+                "row": 1,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-7": [
+              {
+                "row": 3,
+                "col": 6
+              },
+              {
+                "row": 2,
+                "col": 6
+              },
+              {
+                "row": 1,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-8": [
+              {
+                "row": 2,
+                "col": 4
+              },
+              {
+                "row": 1,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ],
+            "U1-9": [
+              {
+                "row": 4,
+                "col": 4
+              },
+              {
+                "row": 3,
+                "col": 4
+              },
+              {
+                "row": 2,
+                "col": 4
+              },
+              {
+                "row": 1,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 4
+              },
+              {
+                "row": 0,
+                "col": 5
+              },
+              {
+                "row": 0,
+                "col": 6
+              },
+              {
+                "row": 0,
+                "col": 7
+              },
+              {
+                "row": 0,
+                "col": 8
+              },
+              {
+                "row": 0,
+                "col": 9
+              }
+            ]
+          },
+          "distanceByPieceId": {
+            "C1": 4,
+            "U1-1": 9,
+            "U1-10": 10,
+            "U1-11": 10,
+            "U1-12": 5,
+            "U1-13": 8,
+            "U1-14": 10,
+            "U1-16": 12,
+            "U1-17": 11,
+            "U1-19": 6,
+            "U1-2": 4,
+            "U1-20": 12,
+            "U1-21": 13,
+            "U1-22": 8,
+            "U1-3": 2,
+            "U1-4": 3,
+            "U1-5": 10,
+            "U1-6": 8,
+            "U1-7": 6,
+            "U1-8": 7,
+            "U1-9": 9
+          }
+        },
+        {
+          "player": "P2",
+          "reachability": [
+            "U2-10",
+            "U2-11",
+            "U2-12",
+            "U2-4",
+            "U2-6",
+            "U2-7",
+            "U2-8",
+            "U2-9"
+          ],
+          "shortestPathByPieceId": {
+            "U2-10": [
+              {
+                "row": 9,
+                "col": 4
+              },
+              {
+                "row": 9,
+                "col": 3
+              },
+              {
+                "row": 9,
+                "col": 2
+              },
+              {
+                "row": 9,
+                "col": 1
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-11": [
+              {
+                "row": 4,
+                "col": 1
+              },
+              {
+                "row": 4,
+                "col": 0
+              },
+              {
+                "row": 5,
+                "col": 0
+              },
+              {
+                "row": 6,
+                "col": 0
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-12": [
+              {
+                "row": 7,
+                "col": 2
+              },
+              {
+                "row": 7,
+                "col": 1
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-4": [
+              {
+                "row": 6,
+                "col": 1
+              },
+              {
+                "row": 6,
+                "col": 0
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-6": [
+              {
+                "row": 5,
+                "col": 0
+              },
+              {
+                "row": 6,
+                "col": 0
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-7": [
+              {
+                "row": 6,
+                "col": 5
+              },
+              {
+                "row": 6,
+                "col": 4
+              },
+              {
+                "row": 6,
+                "col": 3
+              },
+              {
+                "row": 6,
+                "col": 2
+              },
+              {
+                "row": 6,
+                "col": 1
+              },
+              {
+                "row": 6,
+                "col": 0
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-8": [
+              {
+                "row": 6,
+                "col": 3
+              },
+              {
+                "row": 6,
+                "col": 2
+              },
+              {
+                "row": 6,
+                "col": 1
+              },
+              {
+                "row": 6,
+                "col": 0
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ],
+            "U2-9": [
+              {
+                "row": 6,
+                "col": 4
+              },
+              {
+                "row": 6,
+                "col": 3
+              },
+              {
+                "row": 6,
+                "col": 2
+              },
+              {
+                "row": 6,
+                "col": 1
+              },
+              {
+                "row": 6,
+                "col": 0
+              },
+              {
+                "row": 7,
+                "col": 0
+              },
+              {
+                "row": 8,
+                "col": 0
+              },
+              {
+                "row": 9,
+                "col": 0
+              }
+            ]
+          },
+          "distanceByPieceId": {
+            "U2-10": 4,
+            "U2-11": 6,
+            "U2-12": 4,
+            "U2-4": 4,
+            "U2-6": 4,
+            "U2-7": 8,
+            "U2-8": 6,
+            "U2-9": 7
+          }
+        }
+      ],
+      "command": {
+        "candidateEdges": [
+          "C1|U1-19",
+          "C1|U1-2",
+          "C1|U1-3",
+          "C1|U1-4",
+          "C1|U1-7",
+          "C1|U1-8",
+          "U1-1|U1-10",
+          "U1-1|U1-22",
+          "U1-1|U1-6",
+          "U1-1|U1-9",
+          "U1-10|U1-17",
+          "U1-10|U1-5",
+          "U1-10|U1-6",
+          "U1-10|U1-9",
+          "U1-11|U1-20",
+          "U1-11|U1-5",
+          "U1-11|U1-7",
+          "U1-12|U1-19",
+          "U1-12|U1-4",
+          "U1-13|U1-14",
+          "U1-13|U1-19",
+          "U1-13|U1-22",
+          "U1-14|U1-16",
+          "U1-14|U1-22",
+          "U1-17|U1-21",
+          "U1-17|U1-5",
+          "U1-17|U1-9",
+          "U1-19|U1-22",
+          "U1-19|U1-6",
+          "U1-19|U1-7",
+          "U1-2|U1-3",
+          "U1-2|U1-7",
+          "U1-22|U1-6",
+          "U1-22|U1-7",
+          "U1-3|U1-4",
+          "U1-5|U1-9",
+          "U1-6|U1-7",
+          "U1-6|U1-9",
+          "U1-8|U1-9",
+          "U2-10|U2-9",
+          "U2-11|U2-6",
+          "U2-12|U2-4",
+          "U2-12|U2-8",
+          "U2-4|U2-6",
+          "U2-4|U2-8",
+          "U2-7|U2-9",
+          "U2-8|U2-9"
+        ],
+        "cutEdges": [],
+        "activeEdges": [
+          "C1|U1-19",
+          "C1|U1-2",
+          "C1|U1-3",
+          "C1|U1-4",
+          "C1|U1-7",
+          "C1|U1-8",
+          "U1-1|U1-10",
+          "U1-1|U1-22",
+          "U1-1|U1-6",
+          "U1-1|U1-9",
+          "U1-10|U1-17",
+          "U1-10|U1-5",
+          "U1-10|U1-6",
+          "U1-10|U1-9",
+          "U1-11|U1-20",
+          "U1-11|U1-5",
+          "U1-11|U1-7",
+          "U1-12|U1-19",
+          "U1-12|U1-4",
+          "U1-13|U1-14",
+          "U1-13|U1-19",
+          "U1-13|U1-22",
+          "U1-14|U1-16",
+          "U1-14|U1-22",
+          "U1-17|U1-21",
+          "U1-17|U1-5",
+          "U1-17|U1-9",
+          "U1-19|U1-22",
+          "U1-19|U1-6",
+          "U1-19|U1-7",
+          "U1-2|U1-3",
+          "U1-2|U1-7",
+          "U1-22|U1-6",
+          "U1-22|U1-7",
+          "U1-3|U1-4",
+          "U1-5|U1-9",
+          "U1-6|U1-7",
+          "U1-6|U1-9",
+          "U1-8|U1-9",
+          "U2-10|U2-9",
+          "U2-11|U2-6",
+          "U2-12|U2-4",
+          "U2-12|U2-8",
+          "U2-4|U2-6",
+          "U2-4|U2-8",
+          "U2-7|U2-9",
+          "U2-8|U2-9"
+        ],
+        "shortestPathToCommanderByPieceId": {}
+      },
+      "groups": {
+        "componentByPieceId": {
+          "C1": "P1:C1",
+          "U1-3": "P1:C1",
+          "U1-4": "P1:C1",
+          "U1-1": "P1:U1-1",
+          "U1-10": "P1:U1-1",
+          "U1-17": "P1:U1-1",
+          "U1-22": "P1:U1-1",
+          "U1-5": "P1:U1-1",
+          "U1-6": "P1:U1-1",
+          "U1-9": "P1:U1-1",
+          "U1-11": "P1:U1-11",
+          "U1-12": "P1:U1-12",
+          "U1-19": "P1:U1-12",
+          "U1-13": "P1:U1-13",
+          "U1-14": "P1:U1-14",
+          "U1-16": "P1:U1-16",
+          "U1-2": "P1:U1-2",
+          "U1-20": "P1:U1-20",
+          "U1-21": "P1:U1-21",
+          "U1-7": "P1:U1-7",
+          "U1-8": "P1:U1-8",
+          "U2-10": "P2:U2-10",
+          "U2-11": "P2:U2-11",
+          "U2-12": "P2:U2-12",
+          "U2-4": "P2:U2-4",
+          "U2-6": "P2:U2-6",
+          "U2-7": "P2:U2-7",
+          "U2-8": "P2:U2-7",
+          "U2-9": "P2:U2-7"
+        },
+        "membersByComponentId": {
+          "P1:C1": [
+            "C1",
+            "U1-3",
+            "U1-4"
+          ],
+          "P1:U1-1": [
+            "U1-1",
+            "U1-10",
+            "U1-17",
+            "U1-22",
+            "U1-5",
+            "U1-6",
+            "U1-9"
+          ],
+          "P1:U1-11": [
+            "U1-11"
+          ],
+          "P1:U1-12": [
+            "U1-12",
+            "U1-19"
+          ],
+          "P1:U1-13": [
+            "U1-13"
+          ],
+          "P1:U1-14": [
+            "U1-14"
+          ],
+          "P1:U1-16": [
+            "U1-16"
+          ],
+          "P1:U1-2": [
+            "U1-2"
+          ],
+          "P1:U1-20": [
+            "U1-20"
+          ],
+          "P1:U1-21": [
+            "U1-21"
+          ],
+          "P1:U1-7": [
+            "U1-7"
+          ],
+          "P1:U1-8": [
+            "U1-8"
+          ],
+          "P2:U2-10": [
+            "U2-10"
+          ],
+          "P2:U2-11": [
+            "U2-11"
+          ],
+          "P2:U2-12": [
+            "U2-12"
+          ],
+          "P2:U2-4": [
+            "U2-4"
+          ],
+          "P2:U2-6": [
+            "U2-6"
+          ],
+          "P2:U2-7": [
+            "U2-7",
+            "U2-8",
+            "U2-9"
+          ]
+        },
+        "strengthByComponentId": {
+          "P1:C1": 3,
+          "P1:U1-1": 7,
+          "P1:U1-11": 1,
+          "P1:U1-12": 2,
+          "P1:U1-13": 1,
+          "P1:U1-14": 1,
+          "P1:U1-16": 1,
+          "P1:U1-2": 1,
+          "P1:U1-20": 1,
+          "P1:U1-21": 1,
+          "P1:U1-7": 1,
+          "P1:U1-8": 1,
+          "P2:U2-10": 1,
+          "P2:U2-11": 1,
+          "P2:U2-12": 1,
+          "P2:U2-4": 1,
+          "P2:U2-6": 1,
+          "P2:U2-7": 3
+        }
+      }
+    }
+  },
+  "expectedAction": {
+    "type": "follow",
+    "actorId": "U1-17",
+    "from": {
+      "row": 5,
+      "col": 3
+    },
+    "to": {
+      "row": 5,
+      "col": 2
+    }
+  },
+  "expectedAfterState": {
+    "boardSize": 10,
+    "sideToMove": "P1",
+    "turnIndex": 62,
+    "pieces": [
+      {
+        "id": "C1",
+        "owner": "P1",
+        "kind": "commander",
+        "position": {
+          "row": 2,
+          "col": 7
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-1",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 5
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-10",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-11",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 3,
+          "col": 2
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-12",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 8
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-13",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 7
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-14",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 7,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-16",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 9,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-17",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 2
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": true,
+        "pushed": false
+      },
+      {
+        "id": "U1-19",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 7
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-2",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 1,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-20",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 3,
+          "col": 0
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-21",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 1
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": true,
+        "pushed": false
+      },
+      {
+        "id": "U1-22",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-3",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 1,
+          "col": 8
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-4",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 2,
+          "col": 8
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-5",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 3
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-6",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 5
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-7",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 3,
+          "col": 6
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-8",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 2,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U1-9",
+        "owner": "P1",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": true,
+        "displaySupplied": true,
+        "displayCommanded": true,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-10",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 9,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-11",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 4,
+          "col": 1
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-12",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 7,
+          "col": 2
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-4",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 1
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-6",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 5,
+          "col": 0
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-7",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 5
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-8",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 3
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      },
+      {
+        "id": "U2-9",
+        "owner": "P2",
+        "kind": "unit",
+        "position": {
+          "row": 6,
+          "col": 4
+        },
+        "supplied": true,
+        "commanded": false,
+        "displaySupplied": true,
+        "displayCommanded": false,
+        "shifted": false,
+        "pushed": false
+      }
+    ],
+    "continuation": null,
+    "outcome": {
+      "status": "p1_win",
+      "reason": "p2_commander_destroyed"
+    },
+    "artifacts": {
+      "mode": "minimal",
+      "supply": [
+        {
+          "player": "P1",
+          "reachability": [
+            "C1",
+            "U1-1",
+            "U1-10",
+            "U1-11",
+            "U1-12",
+            "U1-13",
+            "U1-14",
+            "U1-16",
+            "U1-17",
+            "U1-19",
+            "U1-2",
+            "U1-20",
+            "U1-21",
+            "U1-22",
+            "U1-3",
+            "U1-4",
+            "U1-5",
+            "U1-6",
+            "U1-7",
+            "U1-8",
+            "U1-9"
+          ],
+          "shortestPathByPieceId": {},
+          "distanceByPieceId": {}
+        },
+        {
+          "player": "P2",
+          "reachability": [
+            "U2-10",
+            "U2-11",
+            "U2-12",
+            "U2-4",
+            "U2-6",
+            "U2-7",
+            "U2-8",
+            "U2-9"
+          ],
+          "shortestPathByPieceId": {},
+          "distanceByPieceId": {}
+        }
+      ],
+      "command": {
+        "candidateEdges": [
+          "C1|U1-19",
+          "C1|U1-2",
+          "C1|U1-3",
+          "C1|U1-4",
+          "C1|U1-7",
+          "C1|U1-8",
+          "U1-1|U1-10",
+          "U1-1|U1-22",
+          "U1-1|U1-6",
+          "U1-1|U1-9",
+          "U1-10|U1-17",
+          "U1-10|U1-5",
+          "U1-10|U1-6",
+          "U1-10|U1-9",
+          "U1-11|U1-17",
+          "U1-11|U1-20",
+          "U1-11|U1-5",
+          "U1-11|U1-7",
+          "U1-12|U1-19",
+          "U1-12|U1-4",
+          "U1-13|U1-14",
+          "U1-13|U1-19",
+          "U1-13|U1-22",
+          "U1-14|U1-16",
+          "U1-14|U1-22",
+          "U1-17|U1-21",
+          "U1-17|U1-5",
+          "U1-19|U1-22",
+          "U1-19|U1-6",
+          "U1-19|U1-7",
+          "U1-2|U1-3",
+          "U1-2|U1-7",
+          "U1-22|U1-6",
+          "U1-22|U1-7",
+          "U1-3|U1-4",
+          "U1-5|U1-9",
+          "U1-6|U1-7",
+          "U1-6|U1-9",
+          "U1-8|U1-9",
+          "U2-10|U2-9",
+          "U2-11|U2-6",
+          "U2-12|U2-4",
+          "U2-12|U2-8",
+          "U2-4|U2-6",
+          "U2-4|U2-8",
+          "U2-7|U2-9",
+          "U2-8|U2-9"
+        ],
+        "cutEdges": [],
+        "activeEdges": [
+          "C1|U1-19",
+          "C1|U1-2",
+          "C1|U1-3",
+          "C1|U1-4",
+          "C1|U1-7",
+          "C1|U1-8",
+          "U1-1|U1-10",
+          "U1-1|U1-22",
+          "U1-1|U1-6",
+          "U1-1|U1-9",
+          "U1-10|U1-17",
+          "U1-10|U1-5",
+          "U1-10|U1-6",
+          "U1-10|U1-9",
+          "U1-11|U1-17",
+          "U1-11|U1-20",
+          "U1-11|U1-5",
+          "U1-11|U1-7",
+          "U1-12|U1-19",
+          "U1-12|U1-4",
+          "U1-13|U1-14",
+          "U1-13|U1-19",
+          "U1-13|U1-22",
+          "U1-14|U1-16",
+          "U1-14|U1-22",
+          "U1-17|U1-21",
+          "U1-17|U1-5",
+          "U1-19|U1-22",
+          "U1-19|U1-6",
+          "U1-19|U1-7",
+          "U1-2|U1-3",
+          "U1-2|U1-7",
+          "U1-22|U1-6",
+          "U1-22|U1-7",
+          "U1-3|U1-4",
+          "U1-5|U1-9",
+          "U1-6|U1-7",
+          "U1-6|U1-9",
+          "U1-8|U1-9",
+          "U2-10|U2-9",
+          "U2-11|U2-6",
+          "U2-12|U2-4",
+          "U2-12|U2-8",
+          "U2-4|U2-6",
+          "U2-4|U2-8",
+          "U2-7|U2-9",
+          "U2-8|U2-9"
+        ],
+        "shortestPathToCommanderByPieceId": {}
+      },
+      "groups": {
+        "componentByPieceId": {
+          "C1": "P1:C1",
+          "U1-3": "P1:C1",
+          "U1-4": "P1:C1",
+          "U1-1": "P1:U1-1",
+          "U1-10": "P1:U1-1",
+          "U1-22": "P1:U1-1",
+          "U1-5": "P1:U1-1",
+          "U1-6": "P1:U1-1",
+          "U1-9": "P1:U1-1",
+          "U1-11": "P1:U1-11",
+          "U1-12": "P1:U1-12",
+          "U1-19": "P1:U1-12",
+          "U1-13": "P1:U1-13",
+          "U1-14": "P1:U1-14",
+          "U1-16": "P1:U1-16",
+          "U1-17": "P1:U1-17",
+          "U1-21": "P1:U1-17",
+          "U1-2": "P1:U1-2",
+          "U1-20": "P1:U1-20",
+          "U1-7": "P1:U1-7",
+          "U1-8": "P1:U1-8",
+          "U2-10": "P2:U2-10",
+          "U2-11": "P2:U2-11",
+          "U2-12": "P2:U2-12",
+          "U2-4": "P2:U2-4",
+          "U2-6": "P2:U2-6",
+          "U2-7": "P2:U2-7",
+          "U2-8": "P2:U2-7",
+          "U2-9": "P2:U2-7"
+        },
+        "membersByComponentId": {
+          "P1:C1": [
+            "C1",
+            "U1-3",
+            "U1-4"
+          ],
+          "P1:U1-1": [
+            "U1-1",
+            "U1-10",
+            "U1-22",
+            "U1-5",
+            "U1-6",
+            "U1-9"
+          ],
+          "P1:U1-11": [
+            "U1-11"
+          ],
+          "P1:U1-12": [
+            "U1-12",
+            "U1-19"
+          ],
+          "P1:U1-13": [
+            "U1-13"
+          ],
+          "P1:U1-14": [
+            "U1-14"
+          ],
+          "P1:U1-16": [
+            "U1-16"
+          ],
+          "P1:U1-17": [
+            "U1-17",
+            "U1-21"
+          ],
+          "P1:U1-2": [
+            "U1-2"
+          ],
+          "P1:U1-20": [
+            "U1-20"
+          ],
+          "P1:U1-7": [
+            "U1-7"
+          ],
+          "P1:U1-8": [
+            "U1-8"
+          ],
+          "P2:U2-10": [
+            "U2-10"
+          ],
+          "P2:U2-11": [
+            "U2-11"
+          ],
+          "P2:U2-12": [
+            "U2-12"
+          ],
+          "P2:U2-4": [
+            "U2-4"
+          ],
+          "P2:U2-6": [
+            "U2-6"
+          ],
+          "P2:U2-7": [
+            "U2-7",
+            "U2-8",
+            "U2-9"
+          ]
+        },
+        "strengthByComponentId": {
+          "P1:C1": 3,
+          "P1:U1-1": 6,
+          "P1:U1-11": 1,
+          "P1:U1-12": 2,
+          "P1:U1-13": 1,
+          "P1:U1-14": 1,
+          "P1:U1-16": 1,
+          "P1:U1-17": 2,
+          "P1:U1-2": 1,
+          "P1:U1-20": 1,
+          "P1:U1-7": 1,
+          "P1:U1-8": 1,
+          "P2:U2-10": 1,
+          "P2:U2-11": 1,
+          "P2:U2-12": 1,
+          "P2:U2-4": 1,
+          "P2:U2-6": 1,
+          "P2:U2-7": 3
+        }
+      }
+    }
+  }
+}

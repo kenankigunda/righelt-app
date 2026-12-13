@@ -12,3 +12,7 @@ test('candidate can be consumed only by exact acknowledged authority',async()=>{
 test('discard before queued compute prevents obsolete worker startup',async()=>{
  let computes=0;const speculation=createComputerSpeculation({compute:async()=>{computes++;}}),candidate=speculation.start(input);speculation.discard();await candidate.promise;assert.equal(computes,0);
 });
+
+test('prepared work that finishes late cannot be consumed as a fresh result',async()=>{let now=0;const s=createComputerSpeculation({clock:()=>now,compute:async()=>({result:{status:'ready'}})});const candidate=s.start({...input,responseDeadline:15000});await candidate.promise;now=15000;assert.equal(s.matches(game(),'owner'),false);assert.equal(s.take(game(),'owner'),null);s.discard();});
+
+test('queued speculative compute spends elapsed host time instead of restarting its duration',async()=>{let now=1000,request;const s=createComputerSpeculation({clock:()=>now,responseNow:()=>now,compute:async r=>{request=r;return {result:{status:'ready'}};}});const candidate=s.start({...input,responseDeadline:16000,request:{...input.request,responseBudget:{remainingMilliseconds:15000,localIndex:2}}});now=5000;await candidate.promise;assert.deepEqual(request.responseBudget,{remainingMilliseconds:11000,localIndex:2});});

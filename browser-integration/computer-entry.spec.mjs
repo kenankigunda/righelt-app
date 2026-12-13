@@ -28,7 +28,7 @@ test('preparation preserves usable controls and stable loading until real readin
   await expect(status).toContainText('Ready to play');
   await expect(status.locator('.loading-pieces')).toHaveCount(0);
   await start.click();
-  expect(await page.evaluate(() => window.created)).toEqual([{ opponent: 'babs', side: 'p2' }]);
+  expect(await page.evaluate(() => window.created)).toEqual([{ opponent: 'babs', modelId: 'trained-20261212-0064', side: 'p2' }]);
 });
 
 test('preparation failure, retry and dismissal never create or enable a stale game', async ({ page }) => {
@@ -64,10 +64,10 @@ for (const width of [320, 390]) test(`computer action icons preserve labels and 
  for (const scale of [100,200]) for (const [mode,labels] of cases) {
   await page.evaluate(async ({mode,scale}) => {
    const {renderComputerProgress}=await import('/apps/web/shell/computer-view.js');
-   const {createComputerControl}=await import('/apps/web/generated/packages/shared-types/src/computer-play.js');
+   const {createComputerControl,OCTOBER_2026_COMPUTER_MODEL}=await import('/apps/web/generated/packages/shared-types/src/computer-play.js');
    const computer=createComputerControl('owner',{p1:'babs',p2:mode==='paused'||mode==='watching'?'tau':null});
    computer.paused=mode==='paused';
-   if(mode==='upgrade')computer.modelId='previous-model';
+   if(mode==='upgrade')computer.modelId=OCTOBER_2026_COMPUTER_MODEL.id;
    const status=mode==='thinking'?{phase:'checking',elapsedMs:60000}:mode==='other-device'?{phase:'other-device',phaseElapsedMs:60000}:mode==='stalled'?{phase:'idle',activity:{showRecoveryNotice:true}}:{phase:mode==='watching'||mode==='upgrade'?'idle':mode};
    document.documentElement.style.fontSize=`${scale}%`;
    document.querySelector('main').innerHTML=renderComputerProgress({id:'icon-proof',computer,computerTurn:'babs',canControlComputer:true},status);
@@ -97,6 +97,10 @@ for(const width of [320,390])test(`native opponent cards preserve keyboard choic
  await waitForOverlayEntry(dialog);
  const group=dialog.getByRole('group',{name:'Opponent',exact:true}),radios=group.getByRole('radio');
  await expect(radios).toHaveCount(5);
+ await expect(dialog.locator('[data-computer-model-choice]')).toHaveCount(0);
+ await expect(dialog.getByRole('radio')).toHaveCount(7);
+ for(const name of ['Babs','Tau','Horus'])await expect(group.getByRole('radio',{name,exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.requests.at(-1).modelId)).toBe('trained-20261212-0064');
  await expect.poll(()=>group.locator('img').evaluateAll(images=>images.every(image=>image.complete&&image.naturalWidth>0))).toBe(true);await expect(dialog.getByRole('group',{name:'Your side',exact:true}).getByRole('radio')).toHaveCount(2);
  const babs=group.getByRole('radio',{name:'Babs',exact:true}),tau=group.getByRole('radio',{name:'Tau',exact:true});
  await expect(babs).toBeChecked();await babs.focus();await page.keyboard.press('ArrowRight');

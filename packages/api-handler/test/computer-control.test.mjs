@@ -72,17 +72,28 @@ test('main game projection keeps computer turns read only until explicit takeove
 
 test('published model controls retain their pinned identity and generation fences', () => {
  assert.equal(initial().modelId,CURRENT_COMPUTER_MODEL.id);
- assert.equal(getComputerModel(CURRENT_COMPUTER_MODEL.id),CURRENT_COMPUTER_MODEL);
+ assert.deepEqual(getComputerModel(CURRENT_COMPUTER_MODEL.id),CURRENT_COMPUTER_MODEL);
  assert.equal(getComputerModel('production-20261025-99'),null);
  const old={...initial(),modelId:'initial-1554'};
  assert.equal(parseComputerControl(JSON.parse(JSON.stringify(old))).modelId,'initial-1554');
  assert.equal(getComputerModel('initial-1554').sha256,'748fcc5e7346900ead62a241002c50ca1012ef8857c73c3eb71e308b955d0490');
  const acquired=change(old,'acquire');assert.equal(error(acquired),null);
- const declined=change(acquired,'decline-upgrade');assert.equal(declined.modelId,'initial-1554');
+ const declined=change(acquired,'decline-upgrade',{targetModelId:CURRENT_COMPUTER_MODEL.id});assert.equal(declined.modelId,'initial-1554');
  assert.equal(declined.declinedModelId,CURRENT_COMPUTER_MODEL.id);
- const upgraded=change(declined,'upgrade');assert.equal(upgraded.modelId,CURRENT_COMPUTER_MODEL.id);
+ const upgraded=change(declined,'upgrade',{targetModelId:CURRENT_COMPUTER_MODEL.id});assert.equal(upgraded.modelId,CURRENT_COMPUTER_MODEL.id);
  assert.equal(upgraded.declinedModelId,null);assert.equal(error(upgraded),null);
  assert.equal(error(upgraded,{proof:proof(acquired)}),'computer_control_changed');
+});
+test('cached clients update only to their known October model while explicit targets preserve newer intent',()=>{
+ const original=change(createComputerControl('owner',{p1:'babs',p2:null},'initial-1554'),'acquire');
+ const before=structuredClone(original);
+ const legacy=change(original,'upgrade');assert.equal(legacy.modelId,'trained-20261029-1086');
+ assert.equal(change(original,'decline-upgrade').declinedModelId,'trained-20261029-1086');
+ const successor=change(original,'upgrade',{targetModelId:CURRENT_COMPUTER_MODEL.id});
+ assert.equal(successor.modelId,CURRENT_COMPUTER_MODEL.id);assert.equal(error(successor),null);
+ for(const targetModelId of ['unknown',null,12])assert.throws(()=>change(original,'upgrade',{targetModelId}),/invalid_computer_model/);
+ assert.deepEqual(original,before,'Rejected or explicit updates cannot mutate the retained control');
+ assert.equal(error(successor,{proof:proof(original)}),'computer_control_changed');
 });
 test('every published compatible model retains its exact downloadable asset', async () => {
  const {readFile}=await import('node:fs/promises');const {createHash}=await import('node:crypto');

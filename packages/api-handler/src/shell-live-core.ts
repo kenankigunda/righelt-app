@@ -1,3 +1,4 @@
+import {evaluateActionEnding} from '../../game-engine/src/action-ending';
 import { LIVE_HISTORY, canonicalCommandJson } from "../../shared-types/src/sync-protocol";
 import { boundedEngineOperation } from "../../game-engine/src/computation-guard";
 import {isTerminalOutcome, type OutcomeStatus} from '../../shared-types/src/engine';
@@ -1610,41 +1611,17 @@ export const applyAcceptedAutomaticEnding = (
 ): TerminalOutcomeRecord | null => {
   if (game.terminalOutcome) return clone(game.terminalOutcome);
   const activeTurn = getActiveTurn(game);
-  let cause: TerminalOutcomeRecord["cause"] | null = null;
-  let additionalRemovals: RemovalEvent[] = [];
-
-  if (isTerminalOutcome(game.board.state.outcome.status)) {
-    cause = { kind: "commander-settlement", reason: game.board.state.outcome.reason ?? "commander_outcome" };
-  } else if (game.board.state.continuation) {
-    const push = action.type === "push" && result.move
-      ? { decisionId: result.move.moveId, action: clone(action), frameHash: deterministicStateHash(game.board.state) }
-      : undefined;
-    const proof = proveRelevantContinuation(game.board.state, commit.turnOwnerSide, { push });
-    if (proof.kind === "proven-terminal") {
-      const settlement = proof.settlement;
-      if (settlement.kind !== "settled" || !settlement.persistable
-        || settlement.frame.occupancy.outcome.status !== proof.candidateOutcome.status) return null;
-      game.board.state = clone(settlement.frame.occupancy);
-      additionalRemovals = clone(settlement.removals);
-      cause = { kind: "relevant-continuation-finality" };
-      if (activeTurn) {
-        activeTurn.status = "complete";
-        activeTurn.endedAt = game.updatedAt;
-      }
-    }
-  } else if (result.turnSettled) {
-    const incoming = probeIncomingTurnImmobility(game.board.state, {
-      kind: "ordinary-incoming-live-turn",
-      incomingSide: game.board.state.sideToMove,
-      turnIndex: game.board.state.turnIndex,
-    });
-    if (incoming.kind === "incoming-loss") {
-      game.board.state.outcome = {
-        status: incoming.winner === "P1" ? "p1_win" : "p2_win",
-        reason: `${incoming.incomingSide.toLowerCase()}_incoming_turn_immobility`,
-      };
-      cause = { kind: "incoming-turn-immobility", incomingSide: incoming.incomingSide };
-    }
+  const push = !isTerminalOutcome(game.board.state.outcome.status) && game.board.state.continuation && action.type === "push" && result.move
+    ? { decisionId: result.move.moveId, action: clone(action), frameHash: deterministicStateHash(game.board.state) }
+    : undefined;
+  const ending = evaluateActionEnding(game.board.state, {turnOwnerSide:commit.turnOwnerSide, turnSettled:Boolean(result.turnSettled), push});
+  const cause = ending.cause;
+  const additionalRemovals = ending.additionalRemovals;
+  if (cause?.kind === "relevant-continuation-finality") {
+    game.board.state = ending.state;
+    if (activeTurn) {activeTurn.status = "complete"; activeTurn.endedAt = game.updatedAt;}
+  } else if (cause?.kind === "incoming-turn-immobility") {
+    game.board.state.outcome = clone(ending.state.outcome);
   }
   if (!cause || !isTerminalOutcome(game.board.state.outcome.status)) return null;
 

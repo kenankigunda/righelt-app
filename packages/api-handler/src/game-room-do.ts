@@ -686,7 +686,7 @@ export class GameRoomDO {
       if (!game.computer) return json({ ok: false, error: "not_computer_game" }, 409);
       if (body.action === 'resume-here' && game.board.state.outcome.status !== 'ongoing') return json({ok:false,error:'game_finished'},409);
       try {
-        game.computer = changeComputerControl(game.computer, { ownerId: identityId, authContextId: this.requestAuthority?.contextId ?? '', deviceId: body.deviceId, generation: body.generation, action: body.action, turnIndex: getActiveTurn(game)?.index ?? game.board.state.turnIndex ?? 0, now: Date.now() });
+        game.computer = changeComputerControl(game.computer, { ownerId: identityId, authContextId: this.requestAuthority?.contextId ?? '', deviceId: body.deviceId, generation: body.generation, action: body.action, targetModelId: body.targetModelId, turnIndex: getActiveTurn(game)?.index ?? game.board.state.turnIndex ?? 0, now: Date.now() });
       } catch (error) { return json({ ok: false, error: (error as Error).message }, 409); }
       game.updatedAt = now();
       await this.commit({ type: "event_appended", reason: "computer_control_changed", game });
