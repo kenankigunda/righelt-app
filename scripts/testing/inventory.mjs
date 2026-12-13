@@ -22,8 +22,8 @@ const roots = {
 export function nodeInventory(id, cwd = process.cwd()) {
   if (id === "computer-unit" || id === "computer-integration") {
     const names = id === "computer-unit"
-      ? ["representation", "search", "search-fallback", "tactics", "exploration"]
-      : ["transition", "end-turn.integration", "partial-legality", "cache-pilot", "exploration.integration", "model-release.integration"];
+      ? ["representation", "search", "search-fallback", "tactics", "exploration", "response-deadline"]
+      : ["transition", "end-turn.integration", "partial-legality", "cache-pilot", "exploration.integration", "model-release.integration", "fast-select"];
     return names.map(name => path.join(cwd, "packages/computer-player/tests", `${name}.test.mjs`));
   }
   if (roots[id]) return walk(path.join(cwd, roots[id]));
