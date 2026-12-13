@@ -320,6 +320,61 @@ test("an in-flight login or registration fences game mutations before credential
   }
 });
 
+test("failed credentials keep game mutations fenced through session reconciliation", async () => {
+  for (const operation of ["login", "register"]) {
+    let release,
+      entered,
+      sessionReads = 0;
+    const held = new Promise((resolve) => (release = resolve));
+    const started = new Promise((resolve) => (entered = resolve));
+    const calls = [];
+    const client = createAccountController({
+      storage: storage(),
+      eventTarget: null,
+      document: null,
+      fetcher: async (url, init = {}) => {
+        calls.push([url, init]);
+        if (url.endsWith("/bootstrap"))
+          return Response.json(accountBootstrap());
+        if (url === `/api/auth/${operation}`)
+          throw new Error("lost credential response");
+        if (url === "/api/auth/session") {
+          sessionReads++;
+          if (sessionReads === 1)
+            return Response.json({ authenticated: false });
+          entered();
+          await held;
+          return Response.json(state("alice", operation === "login" ? "l" : "r"));
+        }
+        return Response.json({ ok: true });
+      },
+    });
+    try {
+      await client.start();
+      const credentials = assert.rejects(
+        client.act(operation, {
+          username: "alice",
+          password: "example password",
+        }),
+        /lost credential response/,
+      );
+      await started;
+      await assert.rejects(
+        client.fetch("/api/shell/games", { method: "POST", body: "{}" }),
+        /operation_pending/,
+      );
+      assert.equal(
+        calls.some(([url]) => url === "/api/shell/games"),
+        false,
+      );
+      release();
+      await credentials;
+    } finally {
+      client.destroy();
+    }
+  }
+});
+
 test("logout cancels a credential transition queued behind a prior renewal", async () => {
   let session = state(),
     release,

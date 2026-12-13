@@ -79,6 +79,7 @@ export const createAccountController = ({
     sessionMode = 'guest',
     generation = 0,
     busy = false,
+    credentialMutationFence = false,
     lastActivity = 0,
     destroyed = false;
   const controllers = new Set(),
@@ -485,9 +486,10 @@ export const createAccountController = ({
   const act = async (operation, body, owner = null) => {
     if (!ready) throw failure("auth_not_ready");
     if (readPending()) throw failure("logout_pending");
-    if (busy) throw failure("operation_pending");
+    if (busy || credentialMutationFence) throw failure("operation_pending");
     const startingGeneration = generation;
     busy = true;
+    credentialMutationFence = true;
     publish();
     try {
       await Promise.allSettled([...network]);
@@ -519,6 +521,7 @@ export const createAccountController = ({
           if (epoch === generation) retire();
         });
       }
+      credentialMutationFence = false;
       publish();
     }
   };
@@ -539,7 +542,7 @@ export const createAccountController = ({
     const authenticatedMode = sessionMode === 'account' && session.authenticated;
     if (!ready) throw failure("auth_not_ready");
     if (readPending()) throw failure("logout_pending");
-    if (busy && init.method && init.method !== "GET")
+    if (credentialMutationFence && init.method && init.method !== "GET")
       throw failure("operation_pending");
     const controller = new AbortController();
     controllers.add(controller);
