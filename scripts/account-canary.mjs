@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readEmbeddedClientBuild } from "./client-build-identity.mjs";
 import {
+  AUTH_PROTOCOL_HEADER,
+  AUTH_PROTOCOL_VERSION,
+  AUTH_REQUEST_HEADER,
+  SESSION_CONTEXT_HEADER,
+} from "../packages/shared-types/src/auth-policy.js";
+import {
   ACTION_CONTRACT_VERSION,
   commandFingerprint,
 } from "../apps/web/generated/packages/shared-types/src/sync-protocol.js";
@@ -95,10 +101,10 @@ const browser = ({ base, generation, expectedServerBuild, fetcher }) => {
         headers: {
           Origin: base.origin,
           "Content-Type": "application/json",
-          "X-Righelt-Auth": "1",
-          "X-Righelt-Auth-Version": "3",
+          [AUTH_REQUEST_HEADER]: "1",
+          [AUTH_PROTOCOL_HEADER]: String(AUTH_PROTOCOL_VERSION),
           "X-Righelt-Storage-Generation": generation,
-          "X-Righelt-Session-Context": context,
+          [SESSION_CONTEXT_HEADER]: context,
           Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),

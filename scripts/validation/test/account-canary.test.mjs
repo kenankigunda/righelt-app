@@ -129,7 +129,15 @@ function journeyFixture({
     const headers = new Headers(init.headers);
     const cookie = headers.get("Cookie") ?? "";
     const body = init.body ? JSON.parse(init.body) : null;
-    calls.push({ path, method, cookie, body });
+    calls.push({
+      path,
+      method,
+      cookie,
+      body,
+      authRequest: headers.get("X-Righelt-Auth"),
+      authVersion: headers.get("X-Righelt-Auth-Version"),
+      sessionContext: headers.get("X-Righelt-Session"),
+    });
     if (path === "/main.js") {
       clientReads += 1;
       const sha = clientReads === 1 ? expectedDeploySha : finalClientSha;
@@ -220,6 +228,10 @@ test("production canary executes the complete fenced journey and rechecks identi
   assert.deepEqual(fixture.reads(), { bootstrapReads: 2, clientReads: 2 });
   assert(fixture.calls.some((call) => call.path.endsWith("/reconcile")));
   assert(fixture.calls.some((call) => call.path.endsWith("/apply") && call.cookie.includes("righelt_session=b")));
+  const accountCreation = fixture.calls.find((call) =>
+    call.path === "/api/shell/games" && call.authRequest === "1");
+  assert.equal(accountCreation?.authVersion, "3");
+  assert.equal(accountCreation?.sessionContext, "a".repeat(64));
   assert(fixture.calls.filter((call) => call.path === "/api/auth/logout").length >= 3);
 });
 
