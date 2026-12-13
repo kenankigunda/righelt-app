@@ -220,7 +220,7 @@ test("generic sourceIdentity retains legacy file and aggregate fingerprints", as
     const raw = patterned(257);
     await writeFile(path.join(cwd, "source.bin"), raw);
     git("add", "source.bin"); git("commit", "-qm", "fixture");
-    const identity = sourceIdentity(cwd);
+    const identity = sourceIdentity(cwd, { base: null });
     assert.equal(identity.sourceFingerprint, legacyDigest([["source.bin", legacyDigest(raw)]]));
     assert.equal(identity.revision, git("rev-parse", "HEAD"));
     assert.equal(identity.testedTree, git("rev-parse", "HEAD^{tree}"));

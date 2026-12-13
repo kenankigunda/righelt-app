@@ -403,6 +403,8 @@ test(
       const legacy = JSON.parse((await state()).state_json);
       legacy.id = "legacy";
       delete legacy.ownershipMode;
+      legacy.selfPlayMode = false;
+      legacy.player2 = null;
       await db
         .prepare(
           "INSERT INTO live_games(game_id,created_at,updated_at,latest_activity_at,state_json,event_seq,gameplay_revision,ownership_mode) VALUES(?1,?2,?3,?3,?4,0,0,'legacy_guest')",
@@ -414,8 +416,32 @@ test(
           JSON.stringify(legacy),
         )
         .run();
+      for (const route of [
+        "/api/shell/games/legacy",
+        "/api/shell/games/legacy?identityId=unrelated-browser",
+      ]) {
+        const publicLegacy = await call(route, null);
+        assert.equal(publicLegacy.status, 200, route);
+        assert.equal(publicLegacy.body.game.ownershipMode, "legacy_guest", route);
+        assert.equal(publicLegacy.body.game.inviteTokens, undefined, route);
+        assert.equal(publicLegacy.body.game.inviteToken, null, route);
+        assert.equal(publicLegacy.body.game.canInvite, false, route);
+        assert.equal(publicLegacy.body.game.canRecordMove, false, route);
+        assert.deepEqual(publicLegacy.body.game.legalActions, [], route);
+        assert.equal(publicLegacy.body.game.canJoinAsPlayer, true, route);
+        assert.equal(publicLegacy.body.game.showJoinActions, true, route);
+      }
+      const guestOwner = await call(
+        "/api/shell/games/legacy?identityId=alice",
+        null,
+      );
+      assert.equal(guestOwner.status, 200);
+      assert.ok(guestOwner.body.game.myRoles.includes("Player 1"));
+      assert.ok(guestOwner.body.game.inviteTokens.viewer);
+      assert.equal(guestOwner.body.game.canInvite, true);
       const old = await call("/api/shell/games/legacy?identityId=alice", a);
       assert.equal(old.body.game.canRecordMove, false);
+      assert.equal(old.body.game.inviteTokens, undefined);
       assert.equal(old.body.game.inviteToken, null);
       assert.equal(
         (
@@ -587,14 +613,14 @@ test(
         0,
       );
 
-      const connect = async (actor) => {
+      const connect = async (actor, { gameId = "g", identityId = actor?.id ?? "signed-out-viewer", lastEventSeq = 0 } = {}) => {
         const response = await runtime.dispatchFetch(
-          `https://test/direct/ws?authProtocolVersion=3&sessionContext=${actor?.context ?? ""}&identityId=${actor?.id ?? "signed-out-viewer"}&sessionId=s${sockets.length}&lastEventSeq=0`,
+          `https://test/direct/ws?authProtocolVersion=3&sessionContext=${actor?.context ?? ""}&identityId=${identityId}&sessionId=s${sockets.length}&lastEventSeq=${lastEventSeq}`,
           {
             headers: {
               ...headers(actor),
               upgrade: "websocket",
-              "x-game-id": "g",
+              "x-game-id": gameId,
             },
           },
         );
@@ -651,6 +677,33 @@ test(
       );
       assert.equal(spectator.messages[0].game.inviteToken, null);
       assert.deepEqual(spectator.messages[0].game.legalActions, []);
+      const legacyPublicSocket = await connect(null, {
+        gameId: "legacy",
+        identityId: "unrelated-browser",
+        lastEventSeq: -1,
+      });
+      assert.equal(legacyPublicSocket.messages[0].game.inviteTokens, undefined);
+      assert.equal(legacyPublicSocket.messages[0].game.inviteToken, null);
+      assert.equal(legacyPublicSocket.messages[0].game.canInvite, false);
+      assert.equal(legacyPublicSocket.messages[0].game.canRecordMove, false);
+      assert.deepEqual(legacyPublicSocket.messages[0].game.legalActions, []);
+      assert.equal(legacyPublicSocket.messages[0].game.canJoinAsPlayer, true);
+      assert.equal(legacyPublicSocket.messages[0].game.showJoinActions, true);
+      const legacyOwnerSocket = await connect(null, {
+        gameId: "legacy",
+        identityId: "alice",
+        lastEventSeq: -1,
+      });
+      assert.ok(legacyOwnerSocket.messages[0].game.inviteTokens.viewer);
+      assert.equal(legacyOwnerSocket.messages[0].game.canInvite, true);
+      await eventually(() => legacyPublicSocket.messages.length > 1);
+      const legacyPublicBroadcast = legacyPublicSocket.messages.findLast(
+        (message) => message.game,
+      );
+      assert.equal(legacyPublicBroadcast.game.inviteTokens, undefined);
+      assert.equal(legacyPublicBroadcast.game.inviteToken, null);
+      assert.equal(legacyPublicBroadcast.game.canInvite, false);
+      assert.equal(legacyPublicBroadcast.game.canJoinAsPlayer, true);
       const expiry = (
         await db
           .prepare("SELECT expires_at FROM account_sessions WHERE token_hash=?")
