@@ -159,8 +159,17 @@ export async function accountSmoke({
       `/api/shell/games/${encodeURIComponent(legacyGameId)}/live`,
       {},
     );
-    if (write.status !== 409 || write.data.error !== "legacy_read_only")
-      throw Error("Legacy write not explicitly rejected");
+    if (write.status !== 403 || write.data.error !== "legacy_read_only") {
+      const failureCode =
+        write.data.error === "legacy_read_only"
+          ? "legacy_read_only"
+          : write.data.error == null
+            ? "missing"
+            : "unexpected_error";
+      throw Error(
+        `Legacy write was not explicitly forbidden (status=${write.status}, error=${failureCode})`,
+      );
+    }
     const guestIdentity=`coexistence-guest-${crypto.randomUUID()}`,guestId=`game-${crypto.randomUUID().replaceAll("-","")}`;
     const guestGame=requireOk(await guestCall("/api/shell/games",{gameId:guestId,identityId:guestIdentity,selfPlayMode:true,protocolVersion:2}),"Guest creation").game;
     if(guestGame.ownershipMode!=="legacy_guest")throw Error("Signed-out creation did not remain guest-owned");

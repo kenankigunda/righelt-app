@@ -443,17 +443,14 @@ test(
       assert.equal(old.body.game.canRecordMove, false);
       assert.equal(old.body.game.inviteTokens, undefined);
       assert.equal(old.body.game.inviteToken, null);
-      assert.equal(
-        (
-          await call(
-            "/direct/history",
-            a,
-            { moveIndex: 0 },
-            { "x-game-id": "legacy" },
-          )
-        ).body.error,
-        "legacy_read_only",
+      const oldWrite = await call(
+        "/direct/history",
+        a,
+        { moveIndex: 0 },
+        { "x-game-id": "legacy" },
       );
+      assert.equal(oldWrite.status, 403);
+      assert.equal(oldWrite.body.error, "legacy_read_only");
       const row = await state(),
         command = {
           protocolVersion: 2,

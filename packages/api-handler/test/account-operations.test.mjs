@@ -144,6 +144,8 @@ function smokeFixture({
   revoke = true,
   wrongContext = 409,
   legacyWritable = false,
+  legacyWriteStatus = 403,
+  legacyWriteError = "legacy_read_only",
   storageGeneration = "",
 } = {}) {
   let sequence = 0;
@@ -186,8 +188,8 @@ function smokeFixture({
       status = wrongContext;
     else if (body?.identityId === "forged") status = 403;
     else if (route === "/api/shell/games/legacy/live") {
-      status = legacyWritable ? 200 : 409;
-      data = { error: "legacy_read_only" };
+      status = legacyWritable ? 200 : legacyWriteStatus;
+      data = { error: legacyWriteError };
     } else
       data = {
         game: {
@@ -243,6 +245,34 @@ test("account smoke fails unsafe cookie paths, missing revocation and accepted s
         fetcher: smokeFixture(options).fetcher,
       }),
     );
+});
+
+test("account smoke requires the authorization boundary status and reports sanitized divergence", async () => {
+  await assert.rejects(
+    accountSmoke({
+      origin,
+      username: "canary",
+      password: "synthetic password",
+      legacyGameId: "legacy",
+      fetcher: smokeFixture({ legacyWriteStatus: 409 }).fetcher,
+    }),
+    /status=409, error=legacy_read_only/,
+  );
+  const secretLikeError = "credential=must-not-reach-logs";
+  await assert.rejects(
+    accountSmoke({
+      origin,
+      username: "canary",
+      password: "synthetic password",
+      legacyGameId: "legacy",
+      fetcher: smokeFixture({ legacyWriteError: secretLikeError }).fetcher,
+    }),
+    (error) => {
+      assert.match(error.message, /status=403, error=unexpected_error/);
+      assert.doesNotMatch(error.message, /must-not-reach-logs/);
+      return true;
+    },
+  );
 });
 
 test("deployment configuration fails before writes for missing credentials or invalid preparation", () => {
