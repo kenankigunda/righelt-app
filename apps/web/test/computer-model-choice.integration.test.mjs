@@ -11,10 +11,10 @@ test('new play offers one frozen model while retained games keep their model ide
  for(const id of [incumbent,'initial-1554','unknown',undefined]) assert.equal(computerModelChoiceLabel(id),null);
  assert.equal(selectableComputerModel(incumbent),true);
  assert.equal(renderComputerModelChoice(),'');
- for(const id of ['initial-1554','trained-20261029-1086','candidate-a-20261120-2323','candidate-b-20261124-1230','candidate-c-20261124-2626']){
+ for(const id of ['initial-1554','trained-20261029-1086','candidate-a-20261120-2323','candidate-b-20261124-1230','candidate-c-20261124-2626','trained-20261212-0064']){
   assert.equal(selectableComputerModel(id),false);
   assert.ok(COMPUTER_MODELS[id]);
-  assert.equal(computerModelSearchPolicy(id),null);
+  assert.equal(computerModelSearchPolicy(id),id==='trained-20261212-0064'?'fast500-v1':null);
   assert.equal(createComputerControl('owner',{p1:null,p2:'tau'},id).modelId,id);
   assert.equal(computerModelUpgradeAvailable(id),true);
  }
@@ -27,9 +27,11 @@ test('new play offers one frozen model while retained games keep their model ide
  assert.equal(computerModelSearchPolicy('unknown'),null);
 });
 test('the shipped successor contains the exact frozen inference weights',()=>{
- const bytes=readFileSync(new URL('../computer/models/trained-20261212-0064.onnx',import.meta.url));
+ assert.equal(CURRENT_COMPUTER_MODEL.id,'trained-20261213-0064');
+ const modelAssets=new Map([['/computer/models/trained-20261213-0064.onnx',readFileSync(new URL('../computer/models/trained-20261213-0064.onnx',import.meta.url))]]);
+ const bytes=modelAssets.get(CURRENT_COMPUTER_MODEL.url);assert.ok(bytes,'Current descriptor URL must have an exact asset fixture');
  const hash=createHash('sha256').update(bytes).digest('hex');
- assert.equal(hash,'fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544');
+ assert.equal(hash,'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e');
  assert.equal(hash,CURRENT_COMPUTER_MODEL.sha256);assert.equal(bytes.length,CURRENT_COMPUTER_MODEL.bytes);
 });
 function fixture(){

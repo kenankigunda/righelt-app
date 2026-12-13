@@ -23,8 +23,8 @@ async function expectNoModelMenu(dialog){
 
 test.describe('One current opponent',()=>{
   test.beforeAll(()=>{
-    expect(candidate.id).toBe('trained-20261212-0064');
-    expect(candidate.sha256).toBe('fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544');
+    expect(candidate.id).toBe('trained-20261213-0064');
+    expect(candidate.sha256).toBe('fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e');
     expect(legacy.id).toBe('trained-20261029-1086');
   });
 for(const profile of ['babs','tau','horus'])test(`Current opponent ${profile} automatically branches with the current model, plays Red, and survives reload`,async({page},info)=>{
@@ -137,7 +137,7 @@ for(const profile of ['babs','tau','horus'])test.describe(`${profile} retained c
     await info.attach('continued-candidate-after-reload',{contentType:'application/json',body:JSON.stringify({profile,gameId:game.id,modelId:candidate.id,modelSha256:candidate.sha256,savedDecision:saved,continuedDecision:continued})});
     await page.goto('/');await page.locator(`[data-action="opponent-story"][data-opponent="${profile}"]`).click();
     await expectNoModelMenu(page.locator('dialog.opponent-story-modal'));
-    expect(candidate.id).toBe('trained-20261212-0064');
+    expect(candidate.id).toBe('trained-20261213-0064');
   });
 });
 
