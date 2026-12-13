@@ -265,8 +265,8 @@
   },
   "/shell/live-transport.js": {
     "file": "apps/web/shell/live-transport.js",
-    "sourceSha256": "6e37e5a50beaf15261e37a300a77400d8178e51b49230a93def95a1a3614951e",
-    "outputSha256": "149379aad76b8e0e4705df52e929dc9b69bb496eb16c5b22c0954b9459095caa",
+    "sourceSha256": "840281a1f7e10c03ceb6198b6a0613f7dcb81dfb004aab6a0442ac123f08aabe",
+    "outputSha256": "5d35222ec7cb9ddb7d751dde00c78cd5a4e211dcd1713c20df75c7692d0dd58c",
     "operations": [
       {
         "start": 68933,
@@ -277,43 +277,43 @@
         "anchorCount": 1
       },
       {
-        "start": 82746,
-        "end": 82746,
+        "start": 82762,
+        "end": 82762,
         "before": "",
         "after": "    boardAdmissionProbe(\"transport-enqueue\", () => ({ kind: command.kind, type: command.action?.type ?? null }));\n",
-        "anchor": "const enqueueOptimisticCommand = async ({ gameId, command }) => {\n    const contextEpoch = rulesEpoch;",
+        "anchor": "const enqueueOptimisticCommand = async ({ gameId, command, admissionGuard }) => {\n    // Local preparation permission only. Never serialize this callback or reuse",
         "anchorCount": 1
       },
       {
-        "start": 82912,
-        "end": 82912,
+        "start": 83262,
+        "end": 83262,
         "before": "",
         "after": "      boardAdmissionProbe(\"transport-admission-entry\");\n",
-        "anchor": "const admission = optimistic.admission.catch(() => {}).then(async () => {\n      assertActive();\n      assertRulesContext(contextEpoch, gameId);",
+        "anchor": "const admission = optimistic.admission.catch(() => {}).then(async () => {\n      checkAdmission();\n      assertActive();\n      assertRulesContext(contextEpoch, gameId);",
         "anchorCount": 1
       },
       {
-        "start": 83328,
-        "end": 83464,
+        "start": 83702,
+        "end": 83838,
         "before": "      if (current?.positionOnly === true || (command.computer ? current?.sharedMutationsBlocked : current?.gameplayMutationsBlocked)) {\n",
         "after": "      if (boardAdmissionValue(\"transport-position-only\", current?.positionOnly === true) || (boardAdmissionValue(\"transport-computer\", command.computer) ? boardAdmissionValue(\"transport-shared-blocked\", current?.sharedMutationsBlocked) : boardAdmissionValue(\"transport-gameplay-blocked\", current?.gameplayMutationsBlocked))) {\n",
         "anchor": "k_in_progress'),{code:'playback_in_progress'});\n      if (current?.positionOnly === true || (command.computer ? current?.sharedMutationsBlocked : current?.gameplayMutationsBlocked)) {\n        reportRecoveryDiagnostic(gameId, 'admiss",
         "anchorCount": 1
       },
       {
-        "start": 88308,
-        "end": 88355,
+        "start": 88708,
+        "end": 88755,
         "before": "        if (!projection.ok) return projection;\n",
         "after": "        if (!boardAdmissionValue(\"transport-admission-projection-ok\", projection.ok)) return projection;\n",
         "anchor": "overing'), {code:'sync_recovering'});\n        }\n        if (!projection.ok) return projection;\n        if (latest !== base) projection = rebase",
         "anchorCount": 1
       },
       {
-        "start": 88442,
-        "end": 88496,
+        "start": 88868,
+        "end": 88922,
         "before": "        try { await commandJournal.admit(envelope); }\n",
         "after": "        try { boardAdmissionProbe(\"transport-before-journal\"); await commandJournal.admit(envelope); boardAdmissionProbe(\"transport-after-journal\"); }\n",
-        "anchor": "on = rebaseProjectedMetadata(projection, latest);\n        try { await commandJournal.admit(envelope); }\n        catch (error) { optimistic.unsavedCommand ",
+        "anchor": "on = rebaseProjectedMetadata(projection, latest);\n        checkAdmission();\n        try { await commandJournal.admit(envelope); }\n        catch (error) { optimistic.unsavedCommand ",
         "anchorCount": 1
       }
     ],
