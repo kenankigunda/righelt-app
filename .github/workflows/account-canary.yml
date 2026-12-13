@@ -1,0 +1,55 @@
+name: Production account canary
+run-name: Production account canary for ${{ inputs.expected_deploy_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_deploy_sha:
+        description: "Exact production commit SHA already verified in deploy-meta.json"
+        required: true
+        type: string
+      expected_server_build:
+        description: "Exact X-Righelt-Server-Build UUID from the approved API deployment"
+        required: true
+        type: string
+      acknowledgement:
+        description: "Enter RUN_PRIVATE_CANARY"
+        required: true
+        type: string
+
+concurrency:
+  group: production-account-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    environment: Dev
+    permissions:
+      contents: read
+    steps:
+      - name: Require explicit private-canary acknowledgement
+        env:
+          ACKNOWLEDGEMENT: ${{ inputs.acknowledgement }}
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$ACKNOWLEDGEMENT" = "RUN_PRIVATE_CANARY"
+
+      - name: Checkout reviewed operator
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run maintenance-fenced account journey
+        env:
+          RIGHELT_SITE_ORIGIN: ${{ vars.RIGHELT_SITE_ORIGIN || format('https://{0}.pages.dev', vars.CLOUDFLARE_PAGES_PROJECT) }}
+          RIGHELT_EXPECTED_DEPLOY_SHA: ${{ inputs.expected_deploy_sha }}
+          RIGHELT_EXPECTED_SERVER_BUILD: ${{ inputs.expected_server_build }}
+          RIGHELT_CANARY_ACKNOWLEDGEMENT: ${{ inputs.acknowledgement }}
+          ACCOUNT_CANARY_ID: ${{ vars.ACCOUNT_CANARY_ID }}
+          ACCOUNT_SMOKE_USERNAME: ${{ secrets.ACCOUNT_SMOKE_USERNAME }}
+          ACCOUNT_SMOKE_PASSWORD: ${{ secrets.ACCOUNT_SMOKE_PASSWORD }}
+        run: node scripts/account-canary.mjs

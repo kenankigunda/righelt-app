@@ -34,6 +34,8 @@ Keep `AUTH_HMAC_SECRET`, `TURNSTILE_SECRET`, the canary password, and provider c
 
 While policy is still `guest_only` and maintenance is on, use normal Pages requests and the canary session to prove registration/login, account self-play creation, join/play, cross-device continuity, lost-response recovery, password/session revocation, logout, and no stale command replay. Also prove that ordinary account writes and every guest write are paused.
 
+After the immutable canary ID and protected smoke credentials are recorded in the `Dev` environment, dispatch `Production account canary` from `main` with the exact deployed commit SHA, the observed `X-Righelt-Server-Build` UUID, and the acknowledgement `RUN_PRIVATE_CANARY`. The workflow does not deploy or change policy. It verifies both public client and API Worker identities before and after the journey, requires the private `guest_only` maintenance state throughout, runs the authenticated journey with secrets confined to the environment, and emits only sanitized check names. Preserve the successful run URL as production acceptance evidence. The workflow deliberately does not create another unprivileged account: retain the separate pre-binding request evidence showing that an ordinary synthetic account write and a guest write both received the maintenance refusal.
+
 When the complete canary journey and rollback rehearsal pass:
 
 1. Run `node scripts/account-cutover.mjs launch --remote`. This records `account_launched_at`, changes phase to `coexistence`, and keeps maintenance on.
