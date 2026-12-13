@@ -261,7 +261,7 @@ export function sanitizeGameView(
   const projected =
     value.positionOnly === true
       ? withPositionViewModel(game, identity) as Record<string, unknown>
-      : !legacy && authority && Array.isArray(value.myRoles)
+      : Array.isArray(value.myRoles)
       ? structuredClone(value)
       : (withFullViewModel(game, identity) as Record<string, unknown>);
   if (
@@ -329,5 +329,40 @@ export function sanitizeGameResponse(
     result.commandOutcomes = result.commandOutcomes.filter(
       (item) => item?.identityId === authority?.accountId,
     );
+  return result;
+}
+
+const GUEST_JOIN_FIELDS = [
+  "canJoinAsPlayer",
+  "canJoinAsViewer",
+  "joinAsPlayerDisabledReason",
+  "joinAsViewerDisabledReason",
+  "showJoinActions",
+  "pendingPlayerRequestSeat",
+] as const;
+
+export function sanitizeGuestPublicResponse(
+  body: Record<string, unknown>,
+  identityId = "",
+): Record<string, unknown> {
+  const sourceGame = body.game as Record<string, unknown> | undefined;
+  const result = sanitizeGameResponse(body, null, true);
+  const projectedGame = result.game as Record<string, unknown> | undefined;
+  if (sourceGame && projectedGame) {
+    for (const field of GUEST_JOIN_FIELDS) {
+      if (field in sourceGame) projectedGame[field] = sourceGame[field];
+    }
+  }
+  const receipt = body.commandOutcome as { identityId?: string } | undefined;
+  if (identityId && receipt?.identityId === identityId) {
+    result.commandOutcome = receipt;
+    if (body.clientCommandId !== undefined)
+      result.clientCommandId = body.clientCommandId;
+  }
+  if (identityId && Array.isArray(body.commandOutcomes)) {
+    result.commandOutcomes = body.commandOutcomes.filter(
+      (item) => item?.identityId === identityId,
+    );
+  }
   return result;
 }

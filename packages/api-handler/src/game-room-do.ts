@@ -15,7 +15,7 @@ import { assertStorageGeneration } from './storage-generation';
 import { enrichAccountNames } from './account-profiles';
 import type { AuthDatabase } from './auth-db';
 import { AUTH_PROTOCOL_VERSION } from '../../shared-types/src/auth-policy.js';
-import { authorizeGameRequest, authActive, authErrorResponse, currentGameAuthority, gameGuardStatements, registerSessionRoom, sanitizeGameResponse, type GameAuthority } from './auth-game';
+import { authorizeGameRequest, authActive, authErrorResponse, currentGameAuthority, gameGuardStatements, registerSessionRoom, sanitizeGameResponse, sanitizeGuestPublicResponse, type GameAuthority } from './auth-game';
 import { AuthProblem } from './auth-controls';
 import { equivalentGameStates, deterministicStateHash } from "../../game-engine/src/hash";
 import { resolveToStability } from "../../game-engine/src/resolve";
@@ -391,7 +391,8 @@ export class GameRoomDO {
             return response;
           }
           const original = await response.json() as Record<string, unknown>;
-          const accountGame = (original.game as {ownershipMode?:string} | undefined)?.ownershipMode === "account_v1";
+          const originalGame = original.game as {ownershipMode?:string;myRoles?:unknown} | undefined;
+          const accountGame = originalGame?.ownershipMode === "account_v1";
           const body = accountGame ? await enrichAccountNames(original, this.env.DB as unknown as AuthDatabase) : original;
           // Recheck after enrichment before personalized output, including existing receipts.
           if (this.requestAuthority && !await currentGameAuthority(this.env, this.requestAuthority)) {
@@ -399,9 +400,13 @@ export class GameRoomDO {
           }
           this.env = await withCutoverPolicy(this.env);
           const crossModeGuest = !accountGame && Boolean(this.requestAuthority);
-          const safe = accountGame || crossModeGuest
-            ? sanitizeGameResponse(body, accountGame ? this.requestAuthority : null, crossModeGuest || !authActive(this.env) || !maintenanceAllowed(this.env,this.requestAuthority?.accountId))
-            : body;
+          const guestRole = !accountGame && Array.isArray(originalGame?.myRoles) && originalGame.myRoles.length > 0;
+          const unownedGuestView = !accountGame && !this.requestAuthority && Boolean(originalGame) && !guestRole;
+          const safe = unownedGuestView
+            ? sanitizeGuestPublicResponse(body, this.requestIdentity)
+            : accountGame || crossModeGuest
+              ? sanitizeGameResponse(body, accountGame ? this.requestAuthority : null, crossModeGuest || !authActive(this.env) || !maintenanceAllowed(this.env,this.requestAuthority?.accountId))
+              : body;
           if (accountGame) safe.authProtocolVersion = AUTH_PROTOCOL_VERSION;
           return json(request.headers.get(LIVE_HISTORY.requestHeader) === LIVE_HISTORY.requestValue ? compactHistoryResponse(safe) : safe, response.status, response.headers);
         } finally {
@@ -1806,6 +1811,14 @@ export class GameRoomDO {
     } else if(!guestPlayAllowed(env)) {
       if(session)this.closeUnauthorizedSocket(session.socket);
       return;
+    } else {
+      const game = "game" in payload
+        ? payload.game as {ownershipMode?:string;myRoles?:unknown}
+        : undefined;
+      const guestRole = Array.isArray(game?.myRoles) && game.myRoles.length > 0;
+      if (game && game.ownershipMode !== "account_v1" && !guestRole) {
+        payload = sanitizeGuestPublicResponse(payload as unknown as Record<string, unknown>, session?.identityId) as unknown as ServerEvent;
+      }
     }
     try {
       const projected = session?.compactHistory ? compactHistoryResponse(payload as unknown as Record<string,unknown>) : payload;

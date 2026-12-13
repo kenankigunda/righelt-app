@@ -141,9 +141,20 @@ export async function accountSmoke({
     if (
       old?.ownershipMode !== "legacy_guest" ||
       old.canRecordMove ||
+      old.canInvite ||
+      old.inviteToken ||
       old.inviteTokens
-    )
-      throw Error("Legacy game is not public read-only");
+    ) {
+      throw Error(
+        `Legacy game is not public read-only (${JSON.stringify({
+          ownershipMode: old?.ownershipMode ?? null,
+          canRecordMove: Boolean(old?.canRecordMove),
+          canInvite: Boolean(old?.canInvite),
+          inviteTokenPresent: Boolean(old?.inviteToken),
+          inviteTokensPresent: Boolean(old?.inviteTokens),
+        })})`,
+      );
+    }
     const write = await a.call(
       `/api/shell/games/${encodeURIComponent(legacyGameId)}/live`,
       {},

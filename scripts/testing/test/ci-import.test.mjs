@@ -25,7 +25,7 @@ test("explicit CI artifact credit verifies full inventory, primary logs and cano
     await writeFile(path.join(cwd,".github/workflows/ci.yml"),await readFile(new URL("./fixtures/ci-legacy-34.json",import.meta.url)));
     git("add", ".");
     git("commit", "-qm", "base");
-    const identity = sourceIdentity(cwd),
+    const identity = sourceIdentity(cwd, { base: null }),
       runtime = { node: "22", pnpm: "9.15.9" },
       dependencies = { lockHash: "a", installedLockHash: "b" },
       raw = Buffer.from("primary log\n");
@@ -141,7 +141,7 @@ test('archive cache reuses only bytes and revalidates real ZIP proof on every hi
   const git=(...a)=>execFileSync('git',a,{cwd,stdio:'pipe'});
   git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid');
   await writeFile(path.join(cwd,'source'),'same source');await mkdir(path.join(cwd,'scripts/testing'),{recursive:true});await writeFile(path.join(cwd,'scripts/testing/catalog.mjs'),await readFile(new URL('./fixtures/ci-legacy-catalog.txt',import.meta.url)));await mkdir(path.join(cwd,'.github/workflows'),{recursive:true});await writeFile(path.join(cwd,'.github/workflows/ci.yml'),await readFile(new URL('./fixtures/ci-legacy-34.json',import.meta.url)));git('add','.');git('commit','-qm','base');
-  const identity=sourceIdentity(cwd),runtime={node:'22.23.4',pnpm:'9.15.9'},dependencies={lockHash:'tracked',installedLockHash:'installed'};
+  const identity=sourceIdentity(cwd,{base:null}),runtime={node:'22.23.4',pnpm:'9.15.9'},dependencies={lockHash:'tracked',installedLockHash:'installed'};
   const run={id:41,run_attempt:2,head_sha:identity.revision,conclusion:'success'};
   const expected={Unit:{argv:['pnpm','test:unit'],runtime,dependencies}};
   const variants=[null,'seal','tree','checkout','catalog','runtime','dependencies','incomplete','exit','logHash'];
