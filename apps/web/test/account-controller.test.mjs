@@ -274,6 +274,52 @@ test("credential transition waits for cookie-renewing game response headers", as
   client.destroy();
 });
 
+test("an in-flight login or registration fences game mutations before credentials settle", async () => {
+  for (const operation of ["login", "register"]) {
+    let release,
+      entered;
+    const held = new Promise((resolve) => (release = resolve));
+    const started = new Promise((resolve) => (entered = resolve));
+    const calls = [];
+    const client = createAccountController({
+      storage: storage(),
+      eventTarget: null,
+      document: null,
+      fetcher: async (url, init = {}) => {
+        calls.push([url, init]);
+        if (url.endsWith("/bootstrap"))
+          return Response.json(accountBootstrap());
+        if (url === `/api/auth/${operation}`) {
+          entered();
+          await held;
+          return Response.json(state("alice", operation === "login" ? "l" : "r"));
+        }
+        return Response.json({ ok: true });
+      },
+    });
+    try {
+      await client.start();
+      const credentials = client.act(operation, {
+        username: "alice",
+        password: "example password",
+      });
+      await started;
+      await assert.rejects(
+        client.fetch("/api/shell/games", { method: "POST", body: "{}" }),
+        /operation_pending/,
+      );
+      assert.equal(
+        calls.some(([url]) => url === "/api/shell/games"),
+        false,
+      );
+      release();
+      await credentials;
+    } finally {
+      client.destroy();
+    }
+  }
+});
+
 test("logout cancels a credential transition queued behind a prior renewal", async () => {
   let session = state(),
     release,

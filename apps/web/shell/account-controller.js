@@ -539,7 +539,7 @@ export const createAccountController = ({
     const authenticatedMode = sessionMode === 'account' && session.authenticated;
     if (!ready) throw failure("auth_not_ready");
     if (readPending()) throw failure("logout_pending");
-    if (authenticatedMode && busy && init.method && init.method !== "GET")
+    if (busy && init.method && init.method !== "GET")
       throw failure("operation_pending");
     const controller = new AbortController();
     controllers.add(controller);
