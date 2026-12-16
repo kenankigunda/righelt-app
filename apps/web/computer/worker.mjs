@@ -1,5 +1,5 @@
 import {COMPUTER_MODELS,computerModelSearchPolicy} from '../../../packages/shared-types/src/computer-play.ts';
-import {FAST_COMPUTER_RESPONSE_POLICY, computerSearchDeadline} from '../../../packages/shared-types/src/computer-response.ts';
+import {FAST_COMPUTER_RESPONSE_POLICY, computerSearchDeadline, computerResponseAbortDelay} from '../../../packages/shared-types/src/computer-response.ts';
 import * as ort from 'onnxruntime-web/wasm';
 import { encodeState, legalActionMap, selectMove, selectFastMove, experimentConfig } from '../../../packages/computer-player/src/index.ts';
 import { deterministicStateHash } from '../../../packages/game-engine/src/index.ts';
@@ -64,14 +64,14 @@ self.onmessage = async ({ data }) => {
     if (data.searchPolicy !== undefined && !fast) throw Error('Invalid response policy');
     const limits = fast ? computerSearchDeadline({remainingMilliseconds:data.responseBudget?.remainingMilliseconds, localIndex:data.responseBudget?.localIndex, rush:data.state.continuation?.type==='rush', now:performance.now()}) : null;
     const abort = new AbortController();
-    const timer = limits ? setTimeout(()=>abort.abort(), Math.max(1,limits.searchDeadline-performance.now())) : null;
+    const timer = limits ? setTimeout(()=>abort.abort(), computerResponseAbortDelay(limits.responseDeadline,performance.now())) : null;
     let forwards=0, inferenceMilliseconds=0;
     const measuredEvaluate = async (...args) => {forwards++;const began=performance.now();try{return await evaluate(...args);}finally{inferenceMilliseconds+=performance.now()-began;}};
     let result;
     try { result = await (fast ? selectFastMove : selectMove)({ state: data.state, seed: metadata.seed, simulations: data.profile?.simulations,
       temperature: data.profile?.temperature, maxValueGap: data.profile?.maxValueGap,
       maxNodes: experimentConfig.search.maxNodes,
-      ...(limits ? {deadlineMs:limits.searchDeadline, signal:abort.signal, decisionCache:false} : {}),
+      ...(limits ? {deadlineMs:limits.searchDeadline, responseDeadlineMs:limits.responseDeadline, signal:abort.signal, decisionCache:false} : {}),
       observeEngine: event => { if (event.type === 'expansion' || event.type === 'candidate-result') { work++; progress('checking'); } },
       onProgress: value => { work++; progress(value.phase, { completed: value.simulations, total: value.total, nodes: value.nodes }); } }, measuredEvaluate); }
     finally { if(timer!==null)clearTimeout(timer); }

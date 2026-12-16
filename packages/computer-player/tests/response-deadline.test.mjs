@@ -21,3 +21,12 @@ test('one known legal action qualifies only when all remaining rules complete',(
 test('optional scan yields within the current request and never converts partial inventory into singleton',()=>{
  for(const origin of[0,9000000]){const r=scanFixture([{legal:true,cost:60},{legal:false,cost:60},{error:'no-stock-runway'}],500,origin);assert.equal(r.calls,2);assert.equal(r.actions.length,1);assert.equal(r.evidence.complete,false);assert.equal(r.evidence.reason,'singleton-scan-budget');assert.ok(r.elapsed<500);}
 });
+
+import {computerResponseAbortDelay} from '../../shared-types/src/computer-response.ts';
+test('worker cancellation follows the hard response deadline after optional Rush search has expired',()=>{
+ const limits=computerSearchDeadline({remainingMilliseconds:43.171167,localIndex:3,rush:true,now:10000});
+ assert.ok(limits.searchDeadline<10000);assert.equal(limits.responseDeadline,10043.171167);
+ assert.ok(Math.abs(computerResponseAbortDelay(limits.responseDeadline,10000)-43.171167)<1e-9);
+ assert.equal(computerResponseAbortDelay(limits.responseDeadline,10044),1);
+ for(const value of [NaN,Infinity])assert.throws(()=>computerResponseAbortDelay(value,10000),/computer_response_budget/);
+});

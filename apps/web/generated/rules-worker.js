@@ -2730,7 +2730,8 @@ var FAST_COMPUTER_RESPONSE_POLICY = "fast500-v1";
 var COMPUTER_RESPONSE_LIMITS = Object.freeze({
   responseMilliseconds: 15e3,
   laterRushSearchMilliseconds: 500,
-  finalizationReserveMilliseconds: 50
+  finalizationReserveMilliseconds: 50,
+  rushCompletionReserveMilliseconds: 500
 });
 
 // apps/web/generated/packages/shared-types/src/computer-play.js

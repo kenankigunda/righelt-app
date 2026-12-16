@@ -1271,3 +1271,36 @@ for(const scenario of ['verified-terminal','unknown-terminal','verified-ongoing'
  assert.equal(f.computations(),suppress?1:2);assert.equal(admissions,1,'terminal acknowledgement never admits a speculative second command');
  assert.equal(f.game().board.state.outcome.status,'p1_win');
 });
+
+import closureResponse from '../../../packages/computer-player/tests/fixtures/closable-rush-response.json' with {type:'json'};
+test('legal completion preserves three admitted Rush actions and saves null value through normal guarded evidence admission',async t=>{
+ const f=fixture();t.after(()=>f.session.destroy());f.game().computer.seats={p1:null,p2:'babs'};f.game().board.state=structuredClone(closureResponse.initialState);
+ const admissions=[],acknowledge=[];
+ const after=index=>structuredClone(index<2?closureResponse.acceptedPrefix[index].afterState:index===2?closureResponse.beforeState:closureResponse.expectedAfterState);
+ f.transport.applyGameAction=async values=>{
+  values.admissionGuard();const index=admissions.length;
+  assert.deepEqual(values.action,index<3?closureResponse.acceptedPrefix[index].action:{type:'end_turn'});
+  assert.deepEqual(values.state,index===0?closureResponse.initialState:after(index-1));
+  admissions.push(structuredClone(values.action));const receipt=new Promise(resolve=>acknowledge.push(resolve));return admittedHandle({state:after(index)},receipt);
+ };
+ await f.session.tick();await new Promise(resolve=>setImmediate(resolve));
+ for(let index=0;index<3;index++){
+  f.setTime((index+1)*3000);f.pending().resolve({result:{status:'ready',reason:'search',action:closureResponse.acceptedPrefix[index].action,value:.375}});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(admissions.length,index+1);
+  f.game().board.state=after(index);f.game().gameplayRevision=index+1;acknowledge[index]();await new Promise(resolve=>setImmediate(resolve));
+ }
+ assert.equal(f.computations(),4);assert.deepEqual(f.computeRequests().map(request=>request.responseBudget.localIndex),[0,1,2,3]);
+ assert.deepEqual(f.computeRequests().map(request=>request.responseBudget.remainingMilliseconds),[15000,12100,9100,6100]);
+ f.setTime(15000);f.pending().resolve({result:{status:'ready',reason:'native-legal-completion',action:{type:'end_turn'},value:null,valueSource:'not-evaluated',policy:[],actions:[],nodes:0,simulations:0,legalCompletion:{kind:'validated-rush-end-turn',beforeHash:closureResponse.beforeHash,inventoryComplete:false,selectionBasis:'native-legality'}}});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(admissions.length,4);
+ f.game().board.state=after(3);f.game().gameplayRevision=4;acknowledge[3]();await new Promise(resolve=>setImmediate(resolve));await f.session.tick();
+ assert.equal(f.computations(),4);assert.equal(admissions.length,4);assert.deepEqual(admissions.slice(0,3),closureResponse.acceptedPrefix.map(row=>row.action));
+ assert.equal(f.saved.length,4);assert.equal(f.saved[3].attempt.result.value,null);assert.equal(f.saved[3].attempt.result.valueSource,'not-evaluated');assert.equal(f.saved[3].attempt.result.reason,'native-legal-completion');assert.equal(f.game().board.state.turnIndex,58);assert.equal(f.game().board.state.sideToMove,'P1');
+});
+
+for(const change of ['account','generation','expiry'])test(`legal completion keeps the existing ${change} admission fence`,async t=>{
+ const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();await new Promise(resolve=>setImmediate(resolve));
+ if(change==='account')f.changeAccount();if(change==='generation')f.game().computer.generation++;if(change==='expiry')f.setTime(15101);
+ f.pending().resolve({result:{status:'ready',reason:'native-legal-completion',action:{type:'end_turn'},value:null,valueSource:'not-evaluated',actions:[]}});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(f.submissions(),0);
+});

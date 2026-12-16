@@ -1,3 +1,5 @@
+import {COMPUTER_RESPONSE_LIMITS} from '../../shared-types/src/computer-response';
+import {prepareRushCompletion,dispatchRushCompletion,requireCompletionTime,rushCompletionSearchDeadline,type FastSearchRequest,type FastSearchResult} from './rush-completion';
 import {evaluateActionEnding,endingContextForTransition,type ActionEndingEvidence} from '../../game-engine/src/action-ending';
 import {MAX_ENGINE_OPERATION_EXPANSIONS, withEngineComputationGuard} from '../../game-engine/src/index';
 import type {Action,GameState} from '../../shared-types/src/engine';
@@ -27,9 +29,9 @@ export function scanPhysicalSingleton(state:GameState, controls:{
 
 /** Exact physical singleton shortcut. It proves legality, never reply safety.
  * The shared shell/API still owns admission, automatic closure and history. */
-export async function selectFastMove(request: SearchRequest, evaluator: Evaluator): Promise<SearchResult & {automaticEnding?:ActionEndingEvidence;nextStateAuthority?:"native-prediction"}> {
+async function selectFastSearchMove(request: SearchRequest, evaluator: Evaluator): Promise<SearchResult & {automaticEnding?:ActionEndingEvidence;nextStateAuthority?:"native-prediction"}> {
   // Training exploration and malformed limits retain the stock entry contract.
-  if(request.rootExploration || !Number.isSafeInteger(request.seed) || !Number.isSafeInteger(request.simulations??experimentConfig.search.selfPlaySimulations) || (request.simulations??experimentConfig.search.selfPlaySimulations)<1 || !Number.isSafeInteger(request.maxNodes??experimentConfig.search.maxNodes) || (request.maxNodes??experimentConfig.search.maxNodes)<1 || (request.maxNodes??experimentConfig.search.maxNodes)>experimentConfig.search.maxNodes || (request.maxEngineExpansions!==undefined&&(!Number.isSafeInteger(request.maxEngineExpansions)||request.maxEngineExpansions<1||request.maxEngineExpansions>MAX_ENGINE_OPERATION_EXPANSIONS)) || !Number.isFinite(request.temperature??0) || (request.temperature??0)<0 || !Number.isFinite(request.maxValueGap??0) || (request.maxValueGap??0)<0 || (request.deadlineMs!==undefined&&!Number.isFinite(request.deadlineMs)) || (request.decisionCache!==undefined&&typeof request.decisionCache!=='boolean')) return selectMove(request,evaluator);
+  if(stockOnly(request)) return selectMove(request,evaluator);
   const began = performance.now();
   const evidence = {attempted:true, complete:true, unknown:0, checked:0, indices:[] as number[], used:false, modelForwards:0, mctsSimulations:0, fabricatedVisits:false, reason:null as string|null};
   const budget = {perOperationLimit:request.maxEngineExpansions??MAX_ENGINE_OPERATION_EXPANSIONS, peakExpansions:0, totalExpansions:0, limitReached:false};
@@ -59,4 +61,22 @@ export async function selectFastMove(request: SearchRequest, evaluator: Evaluato
   }catch(error){evidence.reason=error instanceof Error?error.message:'singleton-incomplete';}
   const result=await selectMove(request,evaluator);
   return {...result,singletonFast:evidence};
+}
+
+function stockOnly(request:SearchRequest):boolean{return Boolean(request.rootExploration) || !Number.isSafeInteger(request.seed) || !Number.isSafeInteger(request.simulations??experimentConfig.search.selfPlaySimulations) || (request.simulations??experimentConfig.search.selfPlaySimulations)<1 || !Number.isSafeInteger(request.maxNodes??experimentConfig.search.maxNodes) || (request.maxNodes??experimentConfig.search.maxNodes)<1 || (request.maxNodes??experimentConfig.search.maxNodes)>experimentConfig.search.maxNodes || (request.maxEngineExpansions!==undefined&&(!Number.isSafeInteger(request.maxEngineExpansions)||request.maxEngineExpansions<1||request.maxEngineExpansions>MAX_ENGINE_OPERATION_EXPANSIONS)) || !Number.isFinite(request.temperature??0) || (request.temperature??0)<0 || !Number.isFinite(request.maxValueGap??0) || (request.maxValueGap??0)<0 || (request.deadlineMs!==undefined&&!Number.isFinite(request.deadlineMs)) || (request.decisionCache!==undefined&&typeof request.decisionCache!=='boolean');}
+
+/** A prepared legal close survives only optional local cutoff. The original
+ * shared response deadline, cancellation and normal admission remain binding. */
+export async function selectFastMove(request:FastSearchRequest,evaluator:Evaluator):Promise<FastSearchResult>{
+  if(request.responseDeadlineMs===undefined||stockOnly(request))return selectFastSearchMove(request,evaluator);
+  requireCompletionTime(request);
+  const prepared=prepareRushCompletion(request);
+  const reserve=COMPUTER_RESPONSE_LIMITS.rushCompletionReserveMilliseconds;
+  if(prepared&&(performance.now()>=request.responseDeadlineMs-reserve||(request.deadlineMs!==undefined&&performance.now()>=request.deadlineMs)))return dispatchRushCompletion(prepared,request);
+  const deadlineMs=rushCompletionSearchDeadline(request,Boolean(prepared));
+  const result=await selectFastSearchMove({...request,deadlineMs},evaluator);
+  requireCompletionTime(request);
+  const finishes=result.status==='ready'&&(result.nextState.outcome.status!=='ongoing'||result.nextState.sideToMove!==request.state.sideToMove);
+  if(prepared&&!finishes&&(result.status==='recovery'||performance.now()>=request.responseDeadlineMs-reserve))return dispatchRushCompletion(prepared,request,result);
+  return result;
 }

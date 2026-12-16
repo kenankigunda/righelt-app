@@ -58,3 +58,54 @@ test('optional singleton scan leaves stock a usable current-request allowance on
  assert.equal(validateAction(f.beforeState,result.action).ok,true);assert.ok(result.nextState);
  assert.equal(result.value,.375,'absolute-P1 model value is retained by a masked fallback');
 });
+
+import {prepareRushCompletion,dispatchRushCompletion,rushCompletionSearchDeadline} from '../src/rush-completion.ts';
+import {deterministicStateHash} from '../../game-engine/src/index.ts';
+import {commander,makeState,unit} from '../../game-engine/test/helpers/state-builders.mjs';
+const closeFixture=JSON.parse(readFileSync(new URL('./fixtures/closable-rush-response.json',import.meta.url)));
+const completionRequest=()=>({state:structuredClone(closeFixture.beforeState),seed:2026123221,simulations:8,temperature:1,maxValueGap:.1,maxNodes:2048,decisionCache:false,deadlineMs:9993.171167,responseDeadlineMs:10043.171167});
+
+test('expired optional cutoff returns the retained native legal Rush close with no model estimate or invented visits',async t=>{
+ t.mock.method(performance,'now',()=>10000);let evaluations=0;
+ const request=completionRequest(),before=structuredClone(request.state);
+ assert.equal(deterministicStateHash(before),'48372da3cd52e6c71b4180ddb0747fd304827149b397e4c70ac7c656cb06cea3');
+ assert.equal(deterministicStateHash(closeFixture.expectedAfterState),'d17e7401d81cab65a34e29ab46d89e710ed89af7da258965b9e402503a4e2501');
+ const result=await selectFastMove(request,async()=>{evaluations++;throw Error('No model evaluation is permitted for legal completion');});
+ assert.equal(result.status,'ready');assert.equal(result.reason,'native-legal-completion');assert.deepEqual(result.action,{type:'end_turn'});assert.equal(result.actionIndex,2800);
+ assert.equal(evaluations,0);assert.equal(result.value,null);assert.equal(result.valueSource,'not-evaluated');assert.deepEqual(result.policy,[]);assert.deepEqual(result.actions,[]);assert.equal(result.nodes,0);assert.equal(result.simulations,0);
+ assert.equal(result.legalCompletion.beforeHash,'48372da3cd52e6c71b4180ddb0747fd304827149b397e4c70ac7c656cb06cea3');assert.equal(result.legalCompletion.inventoryComplete,false);assert.equal(result.legality,undefined);
+ assert.deepEqual(physics(result.nextState),physics(closeFixture.expectedAfterState));assert.equal(result.nextState.sideToMove,'P1');assert.equal(result.nextState.turnIndex,58);assert.equal(result.nextState.continuation,null);assert.deepEqual(result.nextState.outcome,{status:'ongoing'});assert.deepEqual(request.state,before);
+});
+
+test('illegal unsupplied Rush and mandatory Push never become an automatic End Turn',async t=>{
+ t.mock.method(performance,'now',()=>10000);let evaluations=0;
+ const unsupplied=makeState({pieces:[commander('C1','P1',3,6),commander('C2','P2',6,3),unit('A','P1',4,3),unit('B','P1',5,5),unit('E0','P2',0,4),unit('E1','P2',9,4),unit('E2','P2',4,2)],continuation:{type:'rush',owner:'P1',rushedPieceIds:['A'],rushChainPieceIds:['A'],chainLength:1}});
+ assert.equal(validateAction(unsupplied,{type:'end_turn'}).ok,false);
+ for(const state of [unsupplied,fixture.beforeState]){
+  const result=await selectFastMove({...completionRequest(),state:structuredClone(state)},async()=>{evaluations++;throw Error('Expired search cannot evaluate');});
+  assert.equal(result.status,'recovery');assert.equal(result.reason,'no-completed-search');assert.equal(result.legalCompletion,undefined);
+ }
+ assert.equal(evaluations,0);
+});
+
+test('hard global expiry and cancellation cannot dispatch a prepared legal close',async t=>{
+ let now=10000;t.mock.method(performance,'now',()=>now);let evaluations=0;
+ const request=completionRequest(),prepared=prepareRushCompletion(request);assert.ok(prepared);
+ now=request.responseDeadlineMs;assert.throws(()=>dispatchRushCompletion(prepared,request),/computer_response_budget/);
+ await assert.rejects(selectFastMove(request,async()=>{evaluations++;throw Error('No model');}),/computer_response_budget/);
+ now=10000;const abort=new AbortController();request.signal=abort.signal;abort.abort();
+ assert.throws(()=>dispatchRushCompletion(prepared,request),{name:'AbortError'});assert.equal(evaluations,0);
+});
+
+test('prepared closure rejects a changed native input fingerprint',t=>{
+ t.mock.method(performance,'now',()=>10000);const request=completionRequest(),prepared=prepareRushCompletion(request);assert.ok(prepared);
+ request.state.turnIndex++;assert.throws(()=>dispatchRushCompletion(prepared,request),/stale_completion_state/);
+});
+
+test('only a prepared current-state Rush edge reserves earlier optional search time',()=>{
+ const request={...completionRequest(),deadlineMs:10500,responseDeadlineMs:10800};
+ assert.equal(rushCompletionSearchDeadline(request,true),10300);
+ assert.equal(rushCompletionSearchDeadline(request,false),10500,'required work keeps its original allowance');
+ assert.equal(rushCompletionSearchDeadline({...request,deadlineMs:10100},true),10100,'a tighter caller cutoff remains binding');
+ assert.equal(rushCompletionSearchDeadline({...request,responseDeadlineMs:10100},true),9600,'short remaining response selects the prepared close instead of starting optional work');
+});
