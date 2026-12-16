@@ -23,4 +23,4 @@ test('command arguments default only when the model flag is absent',()=>{
   assert.throws(()=>computerParityModelFromArgs(['--model-id','unpublished-candidate']),/Unknown computer model/);
 });
 
-test('current browser proof has the selected export and retained models keep their immutable identities',()=>{assert.equal(computerParityModel().sha256,'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e');assert.equal(computerParityModel('trained-20261212-0064').sha256,'fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544');assert.equal(computerParityModel('trained-20261029-1086').sha256,'f5b0f38763f290eaecf7f1958738342bb327f42efe95b5021b1f59b2b78f8a0f');});
+test('current browser proof has the selected export and retained models keep their immutable identities',()=>{assert.equal(computerParityModel().sha256,'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e');assert.throws(()=>computerParityModel('trained-20261212-0064'),/Unknown computer model/);assert.equal(computerParityModel('trained-20261029-1086').sha256,'f5b0f38763f290eaecf7f1958738342bb327f42efe95b5021b1f59b2b78f8a0f');});

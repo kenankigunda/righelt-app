@@ -11,13 +11,19 @@ test('new play offers one frozen model while retained games keep their model ide
  for(const id of [incumbent,'initial-1554','unknown',undefined]) assert.equal(computerModelChoiceLabel(id),null);
  assert.equal(selectableComputerModel(incumbent),true);
  assert.equal(renderComputerModelChoice(),'');
- for(const id of ['initial-1554','trained-20261029-1086','candidate-a-20261120-2323','candidate-b-20261124-1230','candidate-c-20261124-2626','trained-20261212-0064']){
+ for(const id of ['initial-1554','trained-20261029-1086','candidate-a-20261120-2323','candidate-b-20261124-1230','candidate-c-20261124-2626']){
   assert.equal(selectableComputerModel(id),false);
   assert.ok(COMPUTER_MODELS[id]);
-  assert.equal(computerModelSearchPolicy(id),id==='trained-20261212-0064'?'fast500-v1':null);
+  assert.equal(computerModelSearchPolicy(id),null);
   assert.equal(createComputerControl('owner',{p1:null,p2:'tau'},id).modelId,id);
   assert.equal(computerModelUpgradeAvailable(id),true);
  }
+ assert.equal(COMPUTER_MODELS['trained-20261212-0064'],undefined);
+ assert.equal(selectableComputerModel('trained-20261212-0064'),false);
+ assert.equal(computerModelUpgradeAvailable('trained-20261212-0064'),false);
+ assert.equal(computerModelForCreation('trained-20261212-0064'),null);
+ assert.equal(computerModelSearchPolicy('trained-20261212-0064'),null);
+ assert.throws(()=>createComputerControl('owner',{p1:null,p2:'tau'},'trained-20261212-0064'),/invalid_computer_model/);
  assert.equal(selectableComputerModel('unknown'),false);
  assert.equal(computerModelUpgradeAvailable(incumbent),false);
  assert.equal(computerModelUpgradeAvailable('unknown'),false);

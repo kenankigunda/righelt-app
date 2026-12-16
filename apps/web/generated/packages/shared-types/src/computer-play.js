@@ -19,11 +19,6 @@ export const OCTOBER_2026_COMPUTER_MODEL = Object.freeze({
     checkpoint: 'fece7b0b299f3980e257c6c1f29e6f5e5162e32026d73875e78e6c38719c4e44',
     url: '/computer/models/trained-20261029-1086.onnx', experimental: true,
 });
-export const DECEMBER_2026_COMPUTER_MODEL = Object.freeze({
-    id: 'trained-20261212-0064', sha256: 'fe2e4241a5919d10b9d3e9ac4a550e9efe4380557f56a3dc7f21560710f07544', bytes: 322842,
-    checkpoint: 'eb0ed08d9206ac7984d89362ed6d75ac22a73d39a0bb6776d176b8a0be95fb4c',
-    url: '/computer/models/trained-20261212-0064.onnx', experimental: true,
-});
 export const DECEMBER_13_2026_COMPUTER_MODEL = Object.freeze({
     id: 'trained-20261213-0064', sha256: 'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e', bytes: 322842,
     checkpoint: 'ee30bde54a0ac10b134bc6815157734daac112e82c6a5638cd5c2407b694dc9e',
@@ -65,7 +60,6 @@ const LEGACY_COMPUTER_MODEL_ID = 'initial-1554';
 export const COMPUTER_MODELS = Object.freeze({
     [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
     [OCTOBER_2026_COMPUTER_MODEL.id]: OCTOBER_2026_COMPUTER_MODEL,
-    [DECEMBER_2026_COMPUTER_MODEL.id]: DECEMBER_2026_COMPUTER_MODEL,
     [DECEMBER_13_2026_COMPUTER_MODEL.id]: DECEMBER_13_2026_COMPUTER_MODEL,
     [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
     [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
@@ -74,7 +68,6 @@ export const COMPUTER_MODELS = Object.freeze({
 // Preserve these model-to-runtime bindings when changing or rolling back the
 // default. Retained games keep their model's calculation contract.
 const COMPUTER_MODEL_SEARCH_POLICIES = Object.freeze({
-    [DECEMBER_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
     [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
 });
 export const computerModelSearchPolicy = (id) => Object.hasOwn(COMPUTER_MODEL_SEARCH_POLICIES, id) ? COMPUTER_MODEL_SEARCH_POLICIES[id] : null;
