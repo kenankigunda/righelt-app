@@ -1,9 +1,29 @@
 import {evaluateActionEnding,endingContextForTransition,type ActionEndingEvidence} from '../../game-engine/src/action-ending';
 import {MAX_ENGINE_OPERATION_EXPANSIONS, withEngineComputationGuard} from '../../game-engine/src/index';
-import type {Action} from '../../shared-types/src/engine';
+import type {Action,GameState} from '../../shared-types/src/engine';
 import {encodeState, experimentConfig, scanLegalActions} from './representation';
 import {selectMove, type Evaluator, type SearchRequest, type SearchResult} from './search';
 import {terminalValue, transition} from './transition';
+
+class MultipleLegalActions extends Error { constructor(){super('multiple-native-legal-actions');} }
+/** Optional work may establish a singleton only from a complete inventory.
+ * Two legal actions already disprove that shortcut. Keep most of the current
+ * request available for stock search even when the first rule is expensive. */
+export function scanPhysicalSingleton(state:GameState, controls:{
+  scan:typeof scanLegalActions; run:<T>(operation:()=>T,check:()=>void)=>T;
+  live:()=>void; now:()=>number; deadlineMs?:number;
+}) {
+  const began=controls.now(),allowance=controls.deadlineMs===undefined?Infinity:Math.max(0,(controls.deadlineMs-began)/5);
+  const stop=began+allowance,actions:[number,Action][]=[],evidence={complete:true,unknown:0,checked:0,indices:[]as number[],reason:null as string|null,scanAllowanceMs:Number.isFinite(allowance)?allowance:null,scanElapsedMs:0};
+  const check=()=>{controls.live();if(controls.now()>=stop)throw Error('singleton-scan-budget');};
+  try{
+    controls.run(()=>controls.scan(state,operation=>{check();return operation();},(index,action,legal)=>{
+      if(legal===undefined){evidence.complete=false;evidence.unknown++;}else evidence.checked++;
+      if(legal){actions.push([index,action]);evidence.indices.push(index);if(actions.length===2)throw new MultipleLegalActions();}
+    }),check);check();
+  }catch(error){evidence.complete=false;if(!(error instanceof MultipleLegalActions))evidence.unknown++;evidence.reason=error instanceof Error?error.message:'singleton-incomplete';}
+  evidence.scanElapsedMs=controls.now()-began;return{actions,evidence};
+}
 
 /** Exact physical singleton shortcut. It proves legality, never reply safety.
  * The shared shell/API still owns admission, automatic closure and history. */
@@ -14,16 +34,13 @@ export async function selectFastMove(request: SearchRequest, evaluator: Evaluato
   const evidence = {attempted:true, complete:true, unknown:0, checked:0, indices:[] as number[], used:false, modelForwards:0, mctsSimulations:0, fabricatedVisits:false, reason:null as string|null};
   const budget = {perOperationLimit:request.maxEngineExpansions??MAX_ENGINE_OPERATION_EXPANSIONS, peakExpansions:0, totalExpansions:0, limitReached:false};
   const live = () => { if (request.signal?.aborted || (request.deadlineMs !== undefined && performance.now() >= request.deadlineMs)) throw Error('computer_response_budget'); };
-  const bounded = <T>(fn:()=>T):T => {let used=0; return withEngineComputationGuard(expansion=>{live(); if(expansion){if(used>=budget.perOperationLimit){budget.limitReached=true;throw Error('engine-operation-limit');}used++;budget.totalExpansions++;budget.peakExpansions=Math.max(budget.peakExpansions,used);}},fn);};
+  const bounded = <T>(fn:()=>T,check=live):T => {let used=0; return withEngineComputationGuard(expansion=>{check(); if(expansion){if(used>=budget.perOperationLimit){budget.limitReached=true;throw Error('engine-operation-limit');}used++;budget.totalExpansions++;budget.peakExpansions=Math.max(budget.peakExpansions,used);}},fn);};
   try {
     live();
     if(request.state.outcome.status!=='ongoing')throw Error('non-ongoing');
-    const actions: [number,Action][]=[];
-    try { bounded(()=>scanLegalActions(request.state,operation=>{live();return operation();},(index,action,legal)=>{
-      if(legal===undefined){evidence.complete=false;evidence.unknown++;}else evidence.checked++;
-      if(legal){actions.push([index,action]);evidence.indices.push(index);}
-    })); } catch(error) {evidence.complete=false;evidence.unknown++;throw error;} live();
-    if(!evidence.complete||evidence.unknown||actions.length!==1)throw Error('not-complete-native-singleton');
+    const scan=scanPhysicalSingleton(request.state,{scan:scanLegalActions,run:bounded,live,now:()=>performance.now(),deadlineMs:request.deadlineMs});
+    Object.assign(evidence,scan.evidence);const actions=scan.actions;
+    if(!evidence.complete||evidence.unknown||actions.length!==1)throw Error(scan.evidence.reason??'not-complete-native-singleton');
     const [index,action]=actions[0];evidence.modelForwards++;
     const evaluation=await evaluator(encodeState(request.state),{state:request.state,legalActions:new Map(actions),signal:request.signal});live();
     if(!Number.isFinite(evaluation.value)||Math.abs(evaluation.value)>1||evaluation.policyLogits.length!==experimentConfig.actionCount||!Array.from(evaluation.policyLogits).every(Number.isFinite))throw Error('Invalid model output');

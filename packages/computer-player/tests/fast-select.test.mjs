@@ -1,6 +1,6 @@
 import {proveRelevantContinuation} from '../../game-engine/src/early-ending-proof.ts';
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {selectFastMove} from '../src/fast-select.ts';import {transition} from '../src/transition.ts';import {createInitialState,resolveToStability,validateAction} from '../../game-engine/src/index.ts';
+import {selectFastMove} from '../src/fast-select.ts';import {transition} from '../src/transition.ts';import {createInitialState,resolveToStability,validateAction,withEngineComputationObserver} from '../../game-engine/src/index.ts';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/physical-singleton-follow.json',import.meta.url)));
 const physics=s=>{const copy=structuredClone(s);delete copy.artifacts;if(copy.terminalDisplacement==null)delete copy.terminalDisplacement;copy.pieces.sort((a,b)=>a.id.localeCompare(b.id));return copy;};
 test('native-complete singleton uses one finite model value, no MCTS or fabricated visits, actual Follow retained',async()=>{let calls=0;const result=await selectFastMove({state:fixture.beforeState,seed:7,simulations:128,temperature:.1,maxValueGap:.01,decisionCache:false},async(input,context)=>{calls++;assert.equal(input.length,4600);assert.equal(context.legalActions.size,1);return {policyLogits:new Float32Array(2801),value:.375};});assert.equal(result.status,'ready');assert.deepEqual(result.action,{type:'follow',actorId:'U2-1',from:{row:4,col:3},to:{row:5,col:3}});assert.deepEqual(result.action,fixture.expectedAction);assert.deepEqual(physics(result.nextState),physics(fixture.expectedAfterState));assert.equal(result.value,.375,'P2 controller does not negate absolute-P1 model value');assert.equal(result.valueSource,'root-model-absolute-P1');assert.equal(calls,1);assert.equal(result.simulations,0);assert.equal(result.actions[0].visits,0);assert.equal(result.actions[0].immediate,'incomplete');assert.equal(result.singletonFast.used,true);assert.equal(result.legality.complete,true);});
@@ -42,4 +42,19 @@ test('native-qualified P2 terminal Follow overrides positive root-model estimate
  const nativeProof=proveRelevantContinuation(core,'P2');assert.equal(nativeProof.kind,'proven-terminal','Fail here before admitting any presumed symmetry');assert.equal(nativeProof.complete,true);assert.equal(nativeProof.settlement.persistable,true);assert.deepEqual(nativeProof.candidateOutcome,{status:'p2_win',reason:'p1_commander_destroyed'});assert.deepEqual(physics(nativeProof.settlement.frame.occupancy),physics(f.expectedAfterState));
  let forwards=0;const result=await selectFastMove({state:stable,seed:7,simulations:128,temperature:.1,maxValueGap:.01,decisionCache:false},async()=>{forwards++;return {policyLogits:new Float32Array(2801),value:.375};});
  assert.equal(result.status,'ready');assert.deepEqual(result.nextState.outcome,{status:'p2_win',reason:'p1_commander_destroyed'});assert.equal(result.value,-1);assert.equal(result.valueSource,'exact-next-terminal-absolute-P1');assert.equal(forwards,1);assert.equal(result.simulations,0);assert.deepEqual(physics(result.nextState),physics(f.expectedAfterState));
+});
+
+
+test('optional singleton scan leaves stock a usable current-request allowance on the recorded Babs input',async t=>{
+ const f=JSON.parse(readFileSync(new URL('./fixtures/optional-singleton-scan-starvation.json',import.meta.url)));
+ let now=0,forwards=0,pending;t.mock.method(performance,'now',()=>now);
+ // An external clock charges real native expansion work before inference. The
+ // synchronous observer is removed before awaiting model output.
+ withEngineComputationObserver(event=>{if(event.type==='expansion'&&forwards===0)now+=.05;},()=>{
+  pending=selectFastMove({state:structuredClone(f.beforeState),seed:2026121665,simulations:8,temperature:1,maxValueGap:.1,maxNodes:2048,deadlineMs:500,decisionCache:false},async()=>{forwards++;const policyLogits=new Float32Array(2801);policyLogits[f.recordedKnownLegalIndices[0]]=10;return {policyLogits,value:.375};});
+ });
+ const result=await pending;assert.ok(forwards>0,'optional work must not consume the model fallback allowance');
+ assert.equal(result.status,'ready');assert.equal(result.singletonFast.used,false);assert.ok(now<500);
+ assert.equal(validateAction(f.beforeState,result.action).ok,true);assert.ok(result.nextState);
+ assert.equal(result.value,.375,'absolute-P1 model value is retained by a masked fallback');
 });

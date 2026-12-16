@@ -3,3 +3,21 @@ import {computerSearchDeadline} from '../../shared-types/src/computer-response.t
 test('first request and nonRush keep full remaining duration on any worker clock origin',()=>{for(const now of [0,100,9000000]){assert.deepEqual(computerSearchDeadline({remainingMilliseconds:15000,localIndex:0,rush:true,now}),{responseDeadline:now+15000,searchDeadline:now+15000});assert.equal(computerSearchDeadline({remainingMilliseconds:7000,localIndex:9,rush:false,now}).searchDeadline,now+7000);}});
 test('laterRush caps SEARCH at500 with50ms finalization runway; global clock stays unchanged',()=>{assert.deepEqual(computerSearchDeadline({remainingMilliseconds:7000,localIndex:1,rush:true,now:10000}),{responseDeadline:17000,searchDeadline:10500});assert.deepEqual(computerSearchDeadline({remainingMilliseconds:200,localIndex:3,rush:true,now:10000}),{responseDeadline:10200,searchDeadline:10150});});
 test('exhausted, inflated and malformed duration cannot become a fresh response',()=>{for(const remainingMilliseconds of [0,-1,NaN,15001,Infinity])assert.throws(()=>computerSearchDeadline({remainingMilliseconds,localIndex:1,rush:true,now:0}),/computer_response_budget/);assert.throws(()=>computerSearchDeadline({remainingMilliseconds:100,localIndex:-1,rush:true,now:0}),/computer_response_budget/);});
+
+
+import {scanPhysicalSingleton} from '../src/fast-select.ts';
+const action={type:'pass'};
+function scanFixture(items,deadline=500,origin=0){
+ let now=origin,calls=0;const scan=(_state,classify,accept)=>{for(let i=0;i<items.length;i++){const item=items[i];const legal=classify(()=>{calls++;now+=item.cost??0;if(item.error)throw Error(item.error);return item.legal;});accept(i,action,legal);}};
+ const result=scanPhysicalSingleton({}, {scan,run:(operation,check)=>{check();const result=operation();check();return result;},live:()=>{},now:()=>now,deadlineMs:origin+deadline});return{...result,calls,elapsed:now-origin};
+}
+test('optional singleton work stops after two proved legal actions without touching another rule',()=>{
+ const r=scanFixture([{legal:true},{legal:true},{error:'must-not-run'}]);assert.equal(r.calls,2);assert.equal(r.actions.length,2);assert.equal(r.evidence.complete,false);assert.equal(r.evidence.unknown,0);assert.equal(r.evidence.reason,'multiple-native-legal-actions');
+});
+test('one known legal action qualifies only when all remaining rules complete',()=>{
+ const r=scanFixture([{legal:false},{legal:true},{legal:false}]);assert.equal(r.evidence.complete,true);assert.equal(r.evidence.unknown,0);assert.equal(r.actions.length,1);
+ const unknown=scanFixture([{legal:true},{legal:undefined}]);assert.equal(unknown.evidence.complete,false);assert.equal(unknown.evidence.unknown,1);
+});
+test('optional scan yields within the current request and never converts partial inventory into singleton',()=>{
+ for(const origin of[0,9000000]){const r=scanFixture([{legal:true,cost:60},{legal:false,cost:60},{error:'no-stock-runway'}],500,origin);assert.equal(r.calls,2);assert.equal(r.actions.length,1);assert.equal(r.evidence.complete,false);assert.equal(r.evidence.reason,'singleton-scan-budget');assert.ok(r.elapsed<500);}
+});
