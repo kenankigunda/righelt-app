@@ -30,14 +30,18 @@ test('new play offers one frozen model while retained games keep their model ide
  assert.equal(computerModelForCreation(undefined).id,'initial-1554');
  assert.deepEqual(Object.values(COMPUTER_PROFILES).map(p=>p.simulations),[8,32,128]);
  assert.equal(computerModelSearchPolicy(CURRENT_COMPUTER_MODEL.id),'fast500-v1');
+ assert.equal(selectableComputerModel('trained-20261213-0064'),false);
+ assert.equal(computerModelSearchPolicy('trained-20261213-0064'),'fast500-v1');
+ assert.equal(createComputerControl('owner',{p1:null,p2:'tau'},'trained-20261213-0064').modelId,'trained-20261213-0064');
+ assert.equal(computerModelUpgradeAvailable('trained-20261213-0064'),true);
  assert.equal(computerModelSearchPolicy('unknown'),null);
 });
 test('the shipped successor contains the exact frozen inference weights',()=>{
- assert.equal(CURRENT_COMPUTER_MODEL.id,'trained-20261213-0064');
- const modelAssets=new Map([['/computer/models/trained-20261213-0064.onnx',readFileSync(new URL('../computer/models/trained-20261213-0064.onnx',import.meta.url))]]);
+ assert.equal(CURRENT_COMPUTER_MODEL.id,'trained-20261216-0064');
+ const modelAssets=new Map([['/computer/models/trained-20261216-0064.onnx',readFileSync(new URL('../computer/models/trained-20261216-0064.onnx',import.meta.url))]]);
  const bytes=modelAssets.get(CURRENT_COMPUTER_MODEL.url);assert.ok(bytes,'Current descriptor URL must have an exact asset fixture');
  const hash=createHash('sha256').update(bytes).digest('hex');
- assert.equal(hash,'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e');
+ assert.equal(hash,'dae6ce3e1f4d4629fdf68ea9cd78724bb9d7d2d28be7bccb4763344578f395e0');
  assert.equal(hash,CURRENT_COMPUTER_MODEL.sha256);assert.equal(bytes.length,CURRENT_COMPUTER_MODEL.bytes);
 });
 function fixture(){

@@ -2766,12 +2766,20 @@ var DECEMBER_13_2026_COMPUTER_MODEL = Object.freeze({
   url: "/computer/models/trained-20261213-0064.onnx",
   experimental: true
 });
-var CURRENT_COMPUTER_MODEL = Object.freeze({
-  id: "trained-20261213-0064",
-  sha256: "fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e",
+var DECEMBER_16_2026_COMPUTER_MODEL = Object.freeze({
+  id: "trained-20261216-0064",
+  sha256: "dae6ce3e1f4d4629fdf68ea9cd78724bb9d7d2d28be7bccb4763344578f395e0",
   bytes: 322842,
-  checkpoint: "ee30bde54a0ac10b134bc6815157734daac112e82c6a5638cd5c2407b694dc9e",
-  url: "/computer/models/trained-20261213-0064.onnx",
+  checkpoint: "5266b5d4df955868a1e6d057b0dc26083cb1fa8f5ab48f95ac264c47b44c2d64",
+  url: "/computer/models/trained-20261216-0064.onnx",
+  experimental: true
+});
+var CURRENT_COMPUTER_MODEL = Object.freeze({
+  id: "trained-20261216-0064",
+  sha256: "dae6ce3e1f4d4629fdf68ea9cd78724bb9d7d2d28be7bccb4763344578f395e0",
+  bytes: 322842,
+  checkpoint: "5266b5d4df955868a1e6d057b0dc26083cb1fa8f5ab48f95ac264c47b44c2d64",
+  url: "/computer/models/trained-20261216-0064.onnx",
   experimental: true
 });
 var CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
@@ -2800,6 +2808,7 @@ var CANDIDATE_C_COMPUTER_MODEL = Object.freeze({
 });
 var COMPUTER_MODEL_CHOICES = Object.freeze([
   Object.freeze({ id: CURRENT_COMPUTER_MODEL.id, label: "Current opponent" }),
+  Object.freeze({ id: DECEMBER_13_2026_COMPUTER_MODEL.id, label: "December 13 opponent" }),
   Object.freeze({ id: OCTOBER_2026_COMPUTER_MODEL.id, label: "Previous opponent" }),
   Object.freeze({ id: CANDIDATE_A_COMPUTER_MODEL.id, label: "Candidate A" }),
   Object.freeze({ id: CANDIDATE_B_COMPUTER_MODEL.id, label: "Candidate B" }),
@@ -2810,12 +2819,14 @@ var COMPUTER_MODELS = Object.freeze({
   [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
   [OCTOBER_2026_COMPUTER_MODEL.id]: OCTOBER_2026_COMPUTER_MODEL,
   [DECEMBER_13_2026_COMPUTER_MODEL.id]: DECEMBER_13_2026_COMPUTER_MODEL,
+  [DECEMBER_16_2026_COMPUTER_MODEL.id]: DECEMBER_16_2026_COMPUTER_MODEL,
   [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
   [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
   [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL
 });
 var COMPUTER_MODEL_SEARCH_POLICIES = Object.freeze({
-  [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY
+  [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+  [DECEMBER_16_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY
 });
 function computerProfileFor(control, side, turnIndex) {
   return !control || control.manual || control.takeoverTurn === turnIndex ? null : control.seats[side === "P1" ? "p1" : "p2"];
