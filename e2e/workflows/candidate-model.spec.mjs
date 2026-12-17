@@ -1,3 +1,4 @@
+import {isOperationRequest,operationValues} from '../support/shared-request.mjs';
 import {test,expect} from '@playwright/test';
 import {ownedContexts} from '../support/owned-contexts.mjs';
 import {waitForPlayableBoard} from '../../scripts/validation/browser-navigation.mjs';
@@ -23,8 +24,8 @@ async function expectNoModelMenu(dialog){
 
 test.describe('One current opponent',()=>{
   test.beforeAll(()=>{
-    expect(candidate.id).toBe('trained-20261216-0064');
-    expect(candidate.sha256).toBe('dae6ce3e1f4d4629fdf68ea9cd78724bb9d7d2d28be7bccb4763344578f395e0');
+    expect(candidate.id).toBe('trained-20261217-2626');
+    expect(candidate.sha256).toBe('c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e');
     expect(legacy.id).toBe('trained-20261029-1086');
   });
 for(const profile of ['babs','tau','horus'])test(`Current opponent ${profile} automatically branches with the current model, plays Red, and survives reload`,async({page},info)=>{
@@ -137,10 +138,32 @@ for(const profile of ['babs','tau','horus'])test.describe(`${profile} retained c
     await info.attach('continued-candidate-after-reload',{contentType:'application/json',body:JSON.stringify({profile,gameId:game.id,modelId:candidate.id,modelSha256:candidate.sha256,savedDecision:saved,continuedDecision:continued})});
     await page.goto('/');await page.locator(`[data-action="opponent-story"][data-opponent="${profile}"]`).click();
     await expectNoModelMenu(page.locator('dialog.opponent-story-modal'));
-    expect(candidate.id).toBe('trained-20261216-0064');
+    expect(candidate.id).toBe('trained-20261217-2626');
   });
 });
 
+
+
+test('a retained Candidate C game uses the new runtime identity only after its owner updates it',async({page})=>{
+  await page.goto('/');await waitForLegacyIdentity(page);
+  const saved=(await post(page,'/api/shell/games',{creatorSide:'p1',computer:{p1:null,p2:'babs'},computerModelId:'candidate-c-20261124-2626'})).game;
+  await page.goto(`/#/game/${saved.id}`);await waitForPlayableBoard(page);
+  const acknowledged=()=>page.evaluate(async id=>{
+    const identity=localStorage.getItem('righelt.identity.id.v1');
+    const response=await fetch(`/api/shell/games/${encodeURIComponent(id)}?identityId=${encodeURIComponent(identity)}`,{cache:'no-store'});
+    if(!response.ok)throw Error(`Saved-game read failed: ${response.status}`);
+    return(await response.json()).game;
+  },saved.id);
+  const before=await acknowledged();expect(before.computer.modelId).toBe('candidate-c-20261124-2626');
+  const update=page.getByRole('button',{name:'Update opponent',exact:true});await expect(update).toBeVisible();
+  const submitted=page.waitForRequest(request=>isOperationRequest(request,'computer-control')&&operationValues(request)?.action==='upgrade');
+  await update.click();expect(operationValues(await submitted).targetModelId).toBe('trained-20261217-2626');
+  await expect.poll(async()=>(await acknowledged()).computer.modelId).toBe('trained-20261217-2626');
+  const after=await acknowledged();expect(after.computer.generation).toBeGreaterThan(before.computer.generation);
+  expect(after.board.state).toEqual(before.board.state);expect(after.moves).toEqual(before.moves);
+  await page.reload();await waitForPlayableBoard(page);
+  expect((await projected(page,saved.id)).computer.modelId).toBe('trained-20261217-2626');
+});
 
 test(`a finished October-model game rematches with the automatic current model`,async({page})=>{
   await page.goto('/');await waitForLegacyIdentity(page);

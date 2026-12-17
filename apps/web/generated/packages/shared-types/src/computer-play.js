@@ -29,13 +29,20 @@ export const DECEMBER_16_2026_COMPUTER_MODEL = Object.freeze({
     checkpoint: '5266b5d4df955868a1e6d057b0dc26083cb1fa8f5ab48f95ac264c47b44c2d64',
     url: '/computer/models/trained-20261216-0064.onnx', experimental: true,
 });
-// Parser-compatible mirror of the selected published descriptor. The immutable
+// New runtime package identity for the unchanged Candidate C export. The date
+// identifies this package, not a new training run or a changed checkpoint.
+export const DECEMBER_17_2026_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261217-2626', sha256: 'c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e', bytes: 322842,
+    checkpoint: '4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645',
+    url: '/computer/models/trained-20261217-2626.onnx', experimental: true,
+});
+// Parser-compatible mirror of the selected package descriptor. The immutable
 // descriptors below own registry identity and policy, including after rollback.
 // Regenerate these literal fields from the selected descriptor when promoting.
 export const CURRENT_COMPUTER_MODEL = Object.freeze({
-    id: 'trained-20261216-0064', sha256: 'dae6ce3e1f4d4629fdf68ea9cd78724bb9d7d2d28be7bccb4763344578f395e0', bytes: 322842,
-    checkpoint: '5266b5d4df955868a1e6d057b0dc26083cb1fa8f5ab48f95ac264c47b44c2d64',
-    url: '/computer/models/trained-20261216-0064.onnx', experimental: true,
+    id: 'trained-20261217-2626', sha256: 'c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e', bytes: 322842,
+    checkpoint: '4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645',
+    url: '/computer/models/trained-20261217-2626.onnx', experimental: true,
 });
 export const CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
     id: 'candidate-a-20261120-2323', sha256: '1229c22869d8122a5b3b2add4bdd4e0d0e0dcd82df063cf7ff31b20cab179c0e', bytes: 322842,
@@ -54,6 +61,7 @@ export const CANDIDATE_C_COMPUTER_MODEL = Object.freeze({
 });
 export const COMPUTER_MODEL_CHOICES = Object.freeze([
     Object.freeze({ id: CURRENT_COMPUTER_MODEL.id, label: 'Current opponent' }),
+    Object.freeze({ id: DECEMBER_16_2026_COMPUTER_MODEL.id, label: 'December 16 opponent' }),
     Object.freeze({ id: DECEMBER_13_2026_COMPUTER_MODEL.id, label: 'December 13 opponent' }),
     Object.freeze({ id: OCTOBER_2026_COMPUTER_MODEL.id, label: 'Previous opponent' }),
     Object.freeze({ id: CANDIDATE_A_COMPUTER_MODEL.id, label: 'Candidate A' }),
@@ -62,12 +70,13 @@ export const COMPUTER_MODEL_CHOICES = Object.freeze([
 ]);
 // This historical HTTP default stays fixed when CURRENT changes in a later release.
 const LEGACY_COMPUTER_MODEL_ID = 'initial-1554';
-// Only published compatible models belong here.
+// Registered compatible model identities, including retained packages.
 export const COMPUTER_MODELS = Object.freeze({
     [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
     [OCTOBER_2026_COMPUTER_MODEL.id]: OCTOBER_2026_COMPUTER_MODEL,
     [DECEMBER_13_2026_COMPUTER_MODEL.id]: DECEMBER_13_2026_COMPUTER_MODEL,
     [DECEMBER_16_2026_COMPUTER_MODEL.id]: DECEMBER_16_2026_COMPUTER_MODEL,
+    [DECEMBER_17_2026_COMPUTER_MODEL.id]: DECEMBER_17_2026_COMPUTER_MODEL,
     [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
     [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
     [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL,
@@ -77,6 +86,7 @@ export const COMPUTER_MODELS = Object.freeze({
 const COMPUTER_MODEL_SEARCH_POLICIES = Object.freeze({
     [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
     [DECEMBER_16_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+    [DECEMBER_17_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
 });
 export const computerModelSearchPolicy = (id) => Object.hasOwn(COMPUTER_MODEL_SEARCH_POLICIES, id) ? COMPUTER_MODEL_SEARCH_POLICIES[id] : null;
 export const computerModelUpgradeAvailable = (id) => id !== CURRENT_COMPUTER_MODEL.id && Object.hasOwn(COMPUTER_MODELS, id);
