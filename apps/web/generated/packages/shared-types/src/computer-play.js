@@ -36,13 +36,19 @@ export const DECEMBER_17_2026_COMPUTER_MODEL = Object.freeze({
     checkpoint: '4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645',
     url: '/computer/models/trained-20261217-2626.onnx', experimental: true,
 });
+// Policy-head-only C-parent endpoint; this immutable alias also owns Tau effort128.
+export const DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261217-0128', sha256: '8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211', bytes: 322842,
+    checkpoint: 'b503122e25051eb8f5f0bdea2422d20dd7f831e7fc60deb7e4bb254acb597962',
+    url: '/computer/models/trained-20261217-0128.onnx', experimental: true,
+});
 // Parser-compatible mirror of the selected package descriptor. The immutable
 // descriptors below own registry identity and policy, including after rollback.
 // Regenerate these literal fields from the selected descriptor when promoting.
 export const CURRENT_COMPUTER_MODEL = Object.freeze({
-    id: 'trained-20261217-2626', sha256: 'c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e', bytes: 322842,
-    checkpoint: '4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645',
-    url: '/computer/models/trained-20261217-2626.onnx', experimental: true,
+    id: 'trained-20261217-0128', sha256: '8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211', bytes: 322842,
+    checkpoint: 'b503122e25051eb8f5f0bdea2422d20dd7f831e7fc60deb7e4bb254acb597962',
+    url: '/computer/models/trained-20261217-0128.onnx', experimental: true,
 });
 export const CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
     id: 'candidate-a-20261120-2323', sha256: '1229c22869d8122a5b3b2add4bdd4e0d0e0dcd82df063cf7ff31b20cab179c0e', bytes: 322842,
@@ -77,6 +83,7 @@ export const COMPUTER_MODELS = Object.freeze({
     [DECEMBER_13_2026_COMPUTER_MODEL.id]: DECEMBER_13_2026_COMPUTER_MODEL,
     [DECEMBER_16_2026_COMPUTER_MODEL.id]: DECEMBER_16_2026_COMPUTER_MODEL,
     [DECEMBER_17_2026_COMPUTER_MODEL.id]: DECEMBER_17_2026_COMPUTER_MODEL,
+    [DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id]: DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,
     [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
     [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
     [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL,
@@ -87,7 +94,12 @@ const COMPUTER_MODEL_SEARCH_POLICIES = Object.freeze({
     [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
     [DECEMBER_16_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
     [DECEMBER_17_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+    [DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
 });
+// Public profile names/versions remain stable; retained model IDs keep their behavior.
+const POLICY_HEAD_TAU_PROFILE = Object.freeze({ ...COMPUTER_PROFILES.tau, simulations: 128 });
+export const computerEffectiveProfile = (modelId, profile) => modelId === DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id && profile === 'tau'
+    ? POLICY_HEAD_TAU_PROFILE : COMPUTER_PROFILES[profile];
 export const computerModelSearchPolicy = (id) => Object.hasOwn(COMPUTER_MODEL_SEARCH_POLICIES, id) ? COMPUTER_MODEL_SEARCH_POLICIES[id] : null;
 export const computerModelUpgradeAvailable = (id) => id !== CURRENT_COMPUTER_MODEL.id && Object.hasOwn(COMPUTER_MODELS, id);
 export const getComputerModel = (id) => Object.hasOwn(COMPUTER_MODELS, id) ? COMPUTER_MODELS[id] : null;

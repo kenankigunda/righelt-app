@@ -1,5 +1,5 @@
 import {FAST_COMPUTER_RESPONSE_POLICY, COMPUTER_RESPONSE_LIMITS} from '../generated/packages/shared-types/src/computer-response.js';
-import { COMPUTER_LIMITS, COMPUTER_TIMING, COMPUTER_PROFILES, getComputerModel, computerModelSearchPolicy } from '../generated/packages/shared-types/src/computer-play.js';
+import { COMPUTER_LIMITS, COMPUTER_TIMING, COMPUTER_PROFILES, computerEffectiveProfile, getComputerModel, computerModelSearchPolicy } from '../generated/packages/shared-types/src/computer-play.js';
 import { deterministicStateHash } from '../generated/packages/game-engine/src/hash.js';
 import { fetchVerifiedAsset, sha256 } from './verified-assets.js';
 import { fetchComputerResource, computerNetworkError } from './computer-recovery.js';
@@ -134,8 +134,8 @@ export class ComputerRuntime {
     if (deadline!==null && this.now()>=deadline)throw Error('computer_response_budget');
     if (generation !== this.generation || this.modelId !== modelId || !this.worker) throw new Error('cancelled');
     if (!COMPUTER_PROFILES[profile]) throw new Error('invalid-profile');
-    const settings = { ...COMPUTER_PROFILES[analysis ? 'horus' : profile], ...(analysis ? { temperature: 0, maxValueGap: 0 } : {}) };
-    return await this.request({ type: 'compute', state, profile: settings, ...(fast?{searchPolicy:FAST_COMPUTER_RESPONSE_POLICY,responseBudget:{remainingMilliseconds:Math.max(0,deadline-this.now()),localIndex:responseBudget?.localIndex??0}}:{}), metadata: { gameId, gameplayRevision, fingerprint: deterministicStateHash(state), modelVersion: getComputerModel(modelId).sha256, profileVersion: settings.version, seed, controlGeneration } }, onProgress, deadline);
+    const settings = { ...computerEffectiveProfile(modelId, analysis ? 'horus' : profile), ...(analysis ? { temperature: 0, maxValueGap: 0 } : {}) };
+    return await this.request({ type: 'compute', state, analysis: analysis === true, profileKey: analysis ? 'horus' : profile, profile: settings, ...(fast?{searchPolicy:FAST_COMPUTER_RESPONSE_POLICY,responseBudget:{remainingMilliseconds:Math.max(0,deadline-this.now()),localIndex:responseBudget?.localIndex??0}}:{}), metadata: { gameId, gameplayRevision, fingerprint: deterministicStateHash(state), modelVersion: getComputerModel(modelId).sha256, profileVersion: settings.version, seed, controlGeneration } }, onProgress, deadline);
     } finally { if(timer!==null)this.timers.clearTimeout(timer); }
   }
 }

@@ -24,8 +24,8 @@ async function expectNoModelMenu(dialog){
 
 test.describe('One current opponent',()=>{
   test.beforeAll(()=>{
-    expect(candidate.id).toBe('trained-20261217-2626');
-    expect(candidate.sha256).toBe('c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e');
+    expect(candidate.id).toBe('trained-20261217-0128');
+    expect(candidate.sha256).toBe('8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211');
     expect(legacy.id).toBe('trained-20261029-1086');
   });
 for(const profile of ['babs','tau','horus'])test(`Current opponent ${profile} automatically branches with the current model, plays Red, and survives reload`,async({page},info)=>{
@@ -138,7 +138,7 @@ for(const profile of ['babs','tau','horus'])test.describe(`${profile} retained c
     await info.attach('continued-candidate-after-reload',{contentType:'application/json',body:JSON.stringify({profile,gameId:game.id,modelId:candidate.id,modelSha256:candidate.sha256,savedDecision:saved,continuedDecision:continued})});
     await page.goto('/');await page.locator(`[data-action="opponent-story"][data-opponent="${profile}"]`).click();
     await expectNoModelMenu(page.locator('dialog.opponent-story-modal'));
-    expect(candidate.id).toBe('trained-20261217-2626');
+    expect(candidate.id).toBe('trained-20261217-0128');
   });
 });
 
@@ -157,12 +157,12 @@ test('a retained Candidate C game uses the new runtime identity only after its o
   const before=await acknowledged();expect(before.computer.modelId).toBe('candidate-c-20261124-2626');
   const update=page.getByRole('button',{name:'Update opponent',exact:true});await expect(update).toBeVisible();
   const submitted=page.waitForRequest(request=>isOperationRequest(request,'computer-control')&&operationValues(request)?.action==='upgrade');
-  await update.click();expect(operationValues(await submitted).targetModelId).toBe('trained-20261217-2626');
-  await expect.poll(async()=>(await acknowledged()).computer.modelId).toBe('trained-20261217-2626');
+  await update.click();expect(operationValues(await submitted).targetModelId).toBe('trained-20261217-0128');
+  await expect.poll(async()=>(await acknowledged()).computer.modelId).toBe('trained-20261217-0128');
   const after=await acknowledged();expect(after.computer.generation).toBeGreaterThan(before.computer.generation);
   expect(after.board.state).toEqual(before.board.state);expect(after.moves).toEqual(before.moves);
   await page.reload();await waitForPlayableBoard(page);
-  expect((await projected(page,saved.id)).computer.modelId).toBe('trained-20261217-2626');
+  expect((await projected(page,saved.id)).computer.modelId).toBe('trained-20261217-0128');
 });
 
 test(`a finished October-model game rematches with the automatic current model`,async({page})=>{

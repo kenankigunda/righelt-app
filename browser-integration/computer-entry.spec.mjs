@@ -28,7 +28,7 @@ test('preparation preserves usable controls and stable loading until real readin
   await expect(status).toContainText('Ready to play');
   await expect(status.locator('.loading-pieces')).toHaveCount(0);
   await start.click();
-  expect(await page.evaluate(() => window.created)).toEqual([{ opponent: 'babs', modelId: 'trained-20261217-2626', side: 'p2' }]);
+  expect(await page.evaluate(() => window.created)).toEqual([{ opponent: 'babs', modelId: 'trained-20261217-0128', side: 'p2' }]);
 });
 
 test('preparation failure, retry and dismissal never create or enable a stale game', async ({ page }) => {
@@ -100,7 +100,7 @@ for(const width of [320,390])test(`native opponent cards preserve keyboard choic
  await expect(dialog.locator('[data-computer-model-choice]')).toHaveCount(0);
  await expect(dialog.getByRole('radio')).toHaveCount(7);
  for(const name of ['Babs','Tau','Horus'])await expect(group.getByRole('radio',{name,exact:true})).toBeVisible();
- expect(await page.evaluate(()=>window.requests.at(-1).modelId)).toBe('trained-20261217-2626');
+ expect(await page.evaluate(()=>window.requests.at(-1).modelId)).toBe('trained-20261217-0128');
  await expect.poll(()=>group.locator('img').evaluateAll(images=>images.every(image=>image.complete&&image.naturalWidth>0))).toBe(true);await expect(dialog.getByRole('group',{name:'Your side',exact:true}).getByRole('radio')).toHaveCount(2);
  const babs=group.getByRole('radio',{name:'Babs',exact:true}),tau=group.getByRole('radio',{name:'Tau',exact:true});
  await expect(babs).toBeChecked();await babs.focus();await page.keyboard.press('ArrowRight');
@@ -203,4 +203,36 @@ test('actual Chromium worker completes a prepared Rush within remaining response
  expect(physical(observed.result.nextState)).toEqual(physical(observed.nativeState));expect(saved).toHaveLength(1);expect(saved[0].result.value).toBeNull();
  // The native API algorithm and real worker are exercised. Durable HTTP/journal
  // latency is separate from this local bridge and the controlled clock history.
+});
+
+test('actual Chromium worker uses the selected head Tau128 profile and rejects a Tau32 request for that alias',async({page,browserName})=>{
+ test.skip(browserName!=='chromium','Affected actual-worker compute wiring is desktop Chromium.');
+ await page.goto('/');
+ const observed=await page.evaluate(async()=>{
+  const {ComputerRuntime}=await import('/apps/web/shell/computer-runtime.js');
+  const {CURRENT_COMPUTER_MODEL}=await import('/apps/web/generated/packages/shared-types/src/computer-play.js');
+  const {createInitialState,resolveToStability}=await import('/apps/web/generated/packages/game-engine/src/index.js');
+  const runtime=new ComputerRuntime({fetchImpl:(url,options)=>{const target=new URL(String(url),location.href);return fetch('/apps/web'+target.pathname,options);}});
+  try{
+   await runtime.prepare(CURRENT_COMPUTER_MODEL.id);
+   const request={gameId:'head-tau-wiring',gameplayRevision:1,state:resolveToStability(createInitialState()),modelId:CURRENT_COMPUTER_MODEL.id,profile:'tau',seed:2026121741,controlGeneration:0,responseBudget:{remainingMilliseconds:15000,localIndex:0}};
+   const response=await runtime.compute(request);let tampered=false;
+   const original=runtime.worker.postMessage.bind(runtime.worker);runtime.worker.postMessage=message=>{if(message.type==='compute'){message.profile={...message.profile,simulations:32};tampered=true;}return original(message);};
+   let rejected=null;try{await runtime.compute(request);}catch(error){rejected=error.message;}
+   runtime.cancel('head-wrong-effort-proof-complete');
+   const omitted=new ComputerRuntime({fetchImpl:(url,options)=>{const target=new URL(String(url),location.href);return fetch('/apps/web'+target.pathname,options);}});let omittedRejected=null,analysisResult=null;
+   try{
+    await omitted.prepare(CURRENT_COMPUTER_MODEL.id);const send=omitted.worker.postMessage.bind(omitted.worker);
+    omitted.worker.postMessage=message=>{if(message.type==='compute'){delete message.searchPolicy;message.profile={...message.profile,simulations:32};}return send(message);};
+    try{await omitted.compute(request);}catch(error){omittedRejected=error.message;}
+   }finally{omitted.cancel('head-omitted-policy-proof-complete');}
+   const analysisRuntime=new ComputerRuntime({fetchImpl:(url,options)=>{const target=new URL(String(url),location.href);return fetch('/apps/web'+target.pathname,options);}});
+   try{await analysisRuntime.prepare(CURRENT_COMPUTER_MODEL.id);analysisResult=(await analysisRuntime.compute({...request,analysis:true})).result;}finally{analysisRuntime.cancel('head-analysis-proof-complete');}
+   return{model:CURRENT_COMPUTER_MODEL,result:response.result,tampered,rejected,omittedRejected,analysisResult};
+  }finally{runtime.cancel('head-tau-wiring-complete');}
+ });
+ expect(observed.model.id).toBe('trained-20261217-0128');expect(observed.model.sha256).toBe('8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211');
+ expect(observed.result.status).toBe('ready');expect(observed.result.simulations).toBe(128);expect(observed.result.inferenceCalls).toBeGreaterThan(0);
+ expect(observed.result.effectiveProfile).toEqual({key:'tau',simulations:128,temperature:.5,maxValueGap:.05});expect(observed.tampered).toBe(true);expect(observed.rejected).toBe('Effective profile mismatch');expect(observed.omittedRejected).toBe('Response policy required');
+ expect(observed.analysisResult.status).toBe('ready');expect(observed.analysisResult.effectiveProfile).toEqual({key:'horus',simulations:128,temperature:0,maxValueGap:0});
 });
