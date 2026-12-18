@@ -291,6 +291,8 @@ Use the released validation checkout named by the rendered parent workspace `AGE
 
 Validate introduced behavior and affected contracts, reuse compatible exact-revision evidence, and finish with required combined proof. Curate screenshots while preserving raw artifacts. Independent review is bounded to the coherent diff and changed findings. Separate ready-for-review, merge-ready/authorized, and activation-ready/authorized states. Scheduling is opt-in; a paused automation stays paused. Parent workspace templates are applied only during the explicit released installation, not while this tooling branch is under review.
 
+An independent review may be performed by a separate in-session subagent with a bounded review task. Prefer that path when it is available. Do not interpret “independent review” as requiring `codex review`, a third-party reviewer, or any other tool that transmits source outside the current agent environment. Use an external review service only after the user separately and explicitly approves that transmission. A missing external-review approval is not a blocker when an in-session subagent can perform the required review.
+
 Validation publication is paused by default until explicitly resumed by the user. Deliver the generated local `evidence.md` and key inspected screenshot embeds directly in the Codex task. Preserve validation, independent review, merge and activation gates.
 
 ## Proportionate validation and evidence reuse
