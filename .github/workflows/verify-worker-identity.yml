@@ -1,0 +1,47 @@
+name: Verify active API identity
+run-name: Verify API release ${{ inputs.release_commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_commit:
+        description: "Full commit SHA of the released application (independent of this workflow's revision)"
+        type: string
+        required: true
+      release_upload_version:
+        description: "Optional tagged API upload version ID, before a subsequent secret update"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: Dev
+    steps:
+      - name: Checkout verification tooling
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify final provider deployment and release identity (read only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+          RELEASE_UPLOAD_VERSION: ${{ inputs.release_upload_version }}
+        run: node scripts/final-worker-identity.mjs
+
+      - name: Retain provider identity receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-worker-identity
+          path: artifacts/final-worker-identity/receipt.json
+          if-no-files-found: error
+          retention-days: 30
