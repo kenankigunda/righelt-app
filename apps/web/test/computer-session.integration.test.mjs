@@ -1,26 +1,35 @@
+import {createOperationManager} from '../shell/operation-manager.js';
 import {readProjectedGame} from '../../../e2e/support/computer-projection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createComputerSession } from '../shell/computer-session.js';
 import { renderComputerProgress } from '../shell/computer-view.js';
-import { COMPUTER_CAPABILITIES, COMPUTER_TIMING, createComputerControl, changeComputerControl } from '../generated/packages/shared-types/src/computer-play.js';
+import { COMPUTER_CAPABILITIES, COMPUTER_TIMING, CURRENT_COMPUTER_MODEL, OCTOBER_2026_COMPUTER_MODEL, createComputerControl, changeComputerControl } from '../generated/packages/shared-types/src/computer-play.js';
 import { createInitialState } from '../generated/packages/game-engine/src/state.js';
 
-function fixture({analysisRuntime, canAnalyze = true, timers = {setInterval(){return 1;},clearInterval(){}}, onChange = () => {}} = {}) {
+// Use the production command-handle implementation, not a fabricated flat state.
+function admittedHandle(result, committed=Promise.resolve()){
+ const manager=createOperationManager(),id=crypto.randomUUID();
+ const handle=manager.enqueue({id,gameId:'g',result});
+ void committed.then(()=>manager.confirm(id),error=>manager.fail(id,error));
+ return handle;
+}
+
+function fixture({analysisRuntime, canAnalyze = true, modelId = CURRENT_COMPUTER_MODEL.id, monotonicNow = null, timers = {setInterval(){return 1;},clearInterval(){}}, onChange = () => {}} = {}) {
   let contextReads = 0;
   let now = 100, visible = true, authenticated = true, unresolved = false, generation = 1, submitted = 0, computed = 0, blocked = false, pending;
   const cancelEvents=[];
   let progress;
-  let game = { id: 'g', gameplayRevision: 0, computer: createComputerControl('owner', { p1: 'babs', p2: null }), board: { state: createInitialState() } };
-  const saved = [], controls = []; let authContextId = 'session';
+  let game = { id: 'g', gameplayRevision: 0, computer: createComputerControl('owner', { p1: 'babs', p2: null }, modelId), board: { state: createInitialState() } };
+  const saved = [], controls = [], computeRequests = []; let authContextId = 'session';
   let transport = { getIdentityId: () => 'owner', getGameViewModel: () => ({ ...game, pendingCommandCount: 0, sharedMutationsBlocked: blocked }), loadGame: async () => game,
     computerControl: async (_, values) => { controls.push({...values,authContextId}); game = { ...game, computer: changeComputerControl(game.computer, { ...values, ownerId: 'owner', authContextId, now, turnIndex: 0 }) }; },
     decisionAttempt: async (_, value) => { saved.push(value); },
     applyGameAction: async () => { submitted++; return { committed: Promise.resolve() }; },
   };
-  const runtime = { compute: async (_, onProgress) => new Promise((resolve, reject) => { computed++; progress = onProgress; pending = { resolve, reject }; }), cancel: (reason,options) => { cancelEvents.push({reason,options}); pending?.reject(Error('cancelled')); pending = null; } };
-  const session = createComputerSession({ deviceId: 'device', runtime, analysisRuntime: analysisRuntime ?? runtime, clock: () => now, timers, onChange, getContext: () => { contextReads++; return { game: unresolved ? null : game, transport, accountGeneration: generation, authenticated, canAnalyze, visible }; } });
-  return { session, controls, contextReads:()=>contextReads, cancelEvents, relogin: () => {generation++;authContextId=`session-${generation}`;transport={...transport};}, get transport() {return transport;}, changeAccount: () => {generation++;}, changeTransport: () => {transport = {...transport};}, logout: () => { authenticated = false; generation++; session.suspend(); }, switchGame: () => { unresolved=false; game = { ...game, id: 'other-game' }; }, advanceRevision:()=>{game={...game,gameplayRevision:game.gameplayRevision+1};}, unresolvedGame: () => { unresolved=true; }, game: () => game, saved, setBlocked: value => { blocked = value; }, computations: () => computed, setTime: value => { now = value; }, hide: () => { visible = false; }, show: () => {visible = true;}, pending: () => pending, progress: value => progress?.(value), submissions: () => submitted, cancellations: () => cancelEvents.length };
+  const runtime = { compute: async (request, onProgress) => new Promise((resolve, reject) => { computeRequests.push(structuredClone(request)); computed++; progress = onProgress; pending = { resolve, reject }; }), cancel: (reason,options) => { cancelEvents.push({reason,options}); pending?.reject(Error('cancelled')); pending = null; } };
+  const session = createComputerSession({ deviceId: 'device', runtime, analysisRuntime: analysisRuntime ?? runtime, clock: () => now, responseNow: monotonicNow ?? (() => now), timers, onChange, getContext: () => { contextReads++; return { game: unresolved ? null : game, transport, accountGeneration: generation, authenticated, canAnalyze, visible }; } });
+  return { session, controls, contextReads:()=>contextReads, cancelEvents, relogin: () => {generation++;authContextId=`session-${generation}`;transport={...transport};}, get transport() {return transport;}, changeAccount: () => {generation++;}, changeTransport: () => {transport = {...transport};}, logout: () => { authenticated = false; generation++; session.suspend(); }, switchGame: () => { unresolved=false; game = { ...game, id: 'other-game' }; }, advanceRevision:()=>{game={...game,gameplayRevision:game.gameplayRevision+1};}, unresolvedGame: () => { unresolved=true; }, game: () => game, saved, setBlocked: value => { blocked = value; }, computations: () => computed, computeRequests:()=>computeRequests, setTime: value => { now = value; }, hide: () => { visible = false; }, show: () => {visible = true;}, pending: () => pending, progress: value => progress?.(value), submissions: () => submitted, cancellations: () => cancelEvents.length };
 }
 
 test('successful acquisition wakes once without an interval tick and concurrent gate observers cannot duplicate work',async t=>{
@@ -427,7 +436,7 @@ test('a routine lease renewal retains a completed calculation until its receipt 
 });
 
 test('phase clocks include proof saving, survive same-phase ticks and accept zero-based clocks', async () => {
-  const f=fixture(); f.setTime(0); await f.session.tick(); const computation=f.session.tick();
+  const f=fixture({modelId:OCTOBER_2026_COMPUTER_MODEL.id}); f.setTime(0); await f.session.tick(); const computation=f.session.tick();
   assert.equal(f.session.snapshot().startedAt,0);
   f.setTime(5000); f.progress({phase:'computing'});
   assert.equal(f.session.snapshot().elapsedMs,5000); assert.equal(f.session.snapshot().phaseElapsedMs,0);
@@ -791,7 +800,7 @@ test('a visible unresolved game route clears the old computer phase deadline wit
 
 
 test('slow completed calculation renews through acknowledged control before saving and submitting', async t => {
- const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();
+ const f=fixture({modelId:OCTOBER_2026_COMPUTER_MODEL.id});t.after(()=>f.session.destroy());await f.session.tick();
  const order=[],control=f.transport.computerControl;
  f.transport.computerControl=async(...args)=>{order.push(args[1].action);return control(...args);};
  f.transport.decisionAttempt=async(_,value)=>{order.push('save');f.saved.push(value);await Promise.resolve();f.setTime(16000);};
@@ -801,7 +810,7 @@ test('slow completed calculation renews through acknowledged control before savi
 });
 
 for(const boundary of ['calculation','proof persistence'])test(`lease expiry during ${boundary} retains evidence but never admits a stale proof`,async t=>{
- const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();
+ const f=fixture({modelId:OCTOBER_2026_COMPUTER_MODEL.id});t.after(()=>f.session.destroy());await f.session.tick();
  if(boundary==='proof persistence')f.transport.decisionAttempt=async(_,value)=>{f.saved.push(value);f.setTime(20000);};
  const work=f.session.tick();if(boundary==='calculation')f.setTime(20000);
  f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await work;
@@ -812,7 +821,7 @@ for(const boundary of ['calculation','proof persistence'])test(`lease expiry dur
 });
 
 test('evidence saving that outlasts a successful renewal still cannot submit an expired proof',async t=>{
- const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();
+ const f=fixture({modelId:OCTOBER_2026_COMPUTER_MODEL.id});t.after(()=>f.session.destroy());await f.session.tick();
  f.transport.decisionAttempt=async(_,value)=>{f.saved.push(value);await Promise.resolve();f.setTime(30000);};
  const work=f.session.tick();f.setTime(6000);f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await work;
  assert.equal(f.controls.filter(value=>value.action==='renew').length,1);assert.equal(f.saved[0].attempt.outcome,'ready');assert.equal(f.submissions(),0);assert.equal(f.session.snapshot().phase,'idle');
@@ -874,7 +883,7 @@ for (const stored of [false, true]) test(`temporary evidence failure reconciles 
 test('a lost evidence response followed by a recovery fence retains the recovered attempt',async t=>{
  const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();
  let record,admission;const requests=[];
- const apply=f.transport.applyGameAction;f.transport.applyGameAction=async value=>{admission=structuredClone(value);return apply(value);};
+ const apply=f.transport.applyGameAction;f.transport.applyGameAction=async value=>{const {admissionGuard,...serializable}=value;admission=structuredClone(serializable);return apply(value);};
  f.transport.decisionAttempt=async(_,value)=>{
   requests.push(structuredClone(value));
   if(value.operation==='write'){record=structuredClone(value);throw Object.assign(Error('request_timeout'),{code:'request_timeout'});}
@@ -893,7 +902,7 @@ test('a lost evidence response followed by a recovery fence retains the recovere
 });
 
 for (const stage of ['calculation', 'evidence']) test(`repeated transient ${stage} failures recover with capped backoff`, async t => {
-  const f = fixture(); t.after(() => f.session.destroy()); await f.session.tick();
+  const f = fixture({modelId:OCTOBER_2026_COMPUTER_MODEL.id}); t.after(() => f.session.destroy()); await f.session.tick();
   let failures = 0;
   if (stage === 'evidence') f.transport.decisionAttempt = async (_, value) => {
     if (value.operation === 'read') return { attempt: null };
@@ -1141,7 +1150,7 @@ test('actual session recovery markup stops projection for retry and resume varia
 test('next calculation may overlap saving but only matching acknowledged authority admits its candidate',async t=>{
  const f=fixture();t.after(()=>f.session.destroy());f.game().computer.seats.p2='babs';await f.session.tick();
  let acknowledge,admissions=0;const receipt=new Promise(resolve=>acknowledge=resolve),expected=structuredClone(f.game().board.state);expected.sideToMove='P2';expected.turnIndex=1;
- f.transport.applyGameAction=async()=>({committed:++admissions===1?receipt:Promise.resolve(),...(admissions===1?{state:expected}:{})});
+ f.transport.applyGameAction=async()=>admittedHandle(++admissions===1?{state:expected}:{},admissions===1?receipt:Promise.resolve());
  const first=f.session.tick();f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(resolve=>setImmediate(resolve));
  assert.equal(f.computations(),2,'next calculation overlaps first receipt wait');assert.equal(f.saved.length,1);assert.equal(admissions,1);
  f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(resolve=>setImmediate(resolve));await f.session.tick();assert.equal(admissions,1,'no second command before acknowledgement');
@@ -1154,7 +1163,7 @@ test('authoritative parent settlement wakes the next eligible admission once wit
  const receipt=new Promise(resolve=>acknowledge=resolve),renewalGate=new Promise(resolve=>releaseRenewal=resolve),renewalSent=new Promise(resolve=>renewalStarted=resolve),expected=structuredClone(f.game().board.state);expected.sideToMove='P2';expected.turnIndex=1;
  const control=f.transport.computerControl;
  f.transport.computerControl=async(id,request)=>{if(request.action==='renew'){renewalStarted();await renewalGate;await control(id,request);return {ok:true};}return control(id,request);};
- f.transport.applyGameAction=async()=>({committed:++admissions===1?receipt:Promise.resolve(),...(admissions===1?{state:expected}:{})});
+ f.transport.applyGameAction=async()=>admittedHandle(++admissions===1?{state:expected}:{},admissions===1?receipt:Promise.resolve());
  await f.session.tick();const first=f.session.tick();
  assert.equal(f.computations(),1);
  f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(resolve=>setImmediate(resolve));
@@ -1173,7 +1182,7 @@ test('authoritative parent settlement wakes the next eligible admission once wit
 for(const change of ['position','generation','model','account'])test(`speculation is discarded on mismatched ${change} before another command is admitted`,async t=>{
  const f=fixture();t.after(()=>f.session.destroy());f.game().computer.seats.p2='babs';await f.session.tick();
  let acknowledge,admissions=0;const expected=structuredClone(f.game().board.state);expected.sideToMove='P2';expected.turnIndex=1;
- f.transport.applyGameAction=async()=>({committed:new Promise(resolve=>acknowledge=resolve),state:expected});
+ f.transport.applyGameAction=async()=>admittedHandle({state:expected},new Promise(resolve=>acknowledge=resolve));
  const first=f.session.tick();f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(resolve=>setImmediate(resolve));assert.equal(f.computations(),2);
  f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(resolve=>setImmediate(resolve));f.game().board.state=structuredClone(expected);f.game().gameplayRevision=1;
  if(change==='position')f.game().board.state.sideToMove='P1';if(change==='generation')f.game().computer.generation++;if(change==='model')f.game().computer.modelId='different';if(change==='account')f.changeAccount();
@@ -1207,4 +1216,91 @@ test('unresolved and human-to-computer transitions do not cache absence of compu
  assert.notEqual(status.activity,null);assert.equal(projections,1,'Actual computer activity gets its live projection');
  assert.equal(f.contextReads()-before,2,'Actual computer activity retains its independent lease-authority read');
  f.game().computer=null;assert.equal(f.session.snapshot().activity,null);assert.equal(projections,1,'Removing computer control does not retain the previous projection consumer');
+});
+
+test('new-model response that expires while evidence saves remains recorded but never reaches gameplay admission',async t=>{
+ const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();await new Promise(r=>setImmediate(r));
+ const original=f.transport.decisionAttempt;f.transport.decisionAttempt=async(...args)=>{await original(...args);f.setTime(15101);};
+ f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(r=>setImmediate(r));
+ assert.equal(f.saved.length,1);assert.equal(f.saved[0].attempt.result.status,'ready');assert.equal(f.submissions(),0);assert.equal(f.session.snapshot().phase,'recovery');
+ await f.session.tick();assert.equal(f.computations(),1,'automatic ticks must not replenish exhausted response');
+});
+
+test('production-shaped optimistic handle carries same-controller Rush budget into speculation and rejects late prepared admission',async t=>{
+ const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();
+ let acknowledge,admissions=0;const receipt=new Promise(resolve=>acknowledge=resolve),expected=structuredClone(f.game().board.state);
+ expected.continuation={type:'rush',owner:'P1',chainLength:1,rushedPieceIds:[]};
+ f.transport.applyGameAction=async()=>{admissions++;const handle=admittedHandle({state:expected},receipt);assert.equal(handle.state,undefined);return handle;};
+ const first=f.session.tick();f.setTime(1100);f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.computations(),2,'real result.state starts speculative computation');assert.deepEqual(f.computeRequests()[1].responseBudget,{remainingMilliseconds:14000,localIndex:1});assert.deepEqual(f.computeRequests()[1].state,expected);assert.equal(f.saved.length,1);
+ f.setTime(15100);f.pending().resolve({result:{status:'ready',action:{type:'end_turn'}}});await new Promise(resolve=>setImmediate(resolve));
+ f.game().board.state=expected;f.game().gameplayRevision=1;acknowledge();await first;await f.session.tick();
+ assert.equal(admissions,1,'expired prepared continuation never reaches a second gameplay admission');assert.equal(f.saved.length,1);assert.equal(f.computations(),2,'same response is not recomputed with a new15second allowance');
+});
+
+for(const advance of ['epoch-wall-only','monotonic-only'])test(`new model separates lease wall time from response elapsed time: ${advance}`,async t=>{
+ let mono=100;const f=fixture({monotonicNow:()=>mono});t.after(()=>f.session.destroy());await f.session.tick();
+ const work=f.session.tick();
+ if(advance==='epoch-wall-only'){f.setTime(20000);mono=101;}else mono=15100;
+ f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});await work;
+ assert.equal(f.submissions(),0);assert.equal(f.saved.length,1);
+ if(advance==='epoch-wall-only'){
+  assert.equal(f.saved[0].attempt.outcome,'ready','one millisecond of monotonic work does not spend15seconds despite the epoch jump');
+  assert.equal(f.session.snapshot().phase,'idle','expired lease still prevents admission without misclassifying the calculation');
+ }else{
+  assert.equal(f.saved[0].attempt.outcome,'unfinished');assert.equal(f.saved[0].attempt.reason,'computer_response_budget');assert.equal(f.session.snapshot().phase,'recovery');
+  await f.session.tick();assert.equal(f.computations(),1,'ordinary tick cannot replenish an exhausted response even while the lease wall clock stays fixed');
+ }
+});
+
+for(const scenario of ['verified-terminal','unknown-terminal','verified-ongoing','legacy-terminal'])test(`optimistic ongoing projection respects FAST terminal speculation hint: ${scenario}`,async t=>{
+ const f=fixture({modelId:scenario==='legacy-terminal'?OCTOBER_2026_COMPUTER_MODEL.id:CURRENT_COMPUTER_MODEL.id});t.after(()=>f.session.destroy());
+ f.game().computer.seats.p2='babs';await f.session.tick();
+ let acknowledge,admissions=0;const receipt=new Promise(resolve=>acknowledge=resolve),projection=structuredClone(f.game().board.state);
+ projection.sideToMove='P2';projection.turnIndex=1;
+ const predicted=structuredClone(projection);predicted.outcome=scenario==='verified-ongoing'?{status:'ongoing'}:{status:'p1_win',reason:'p2_commander_destroyed'};
+ f.transport.applyGameAction=async()=>{admissions++;const handle=admittedHandle({state:projection},receipt);assert.equal(handle.state,undefined);return handle;};
+ const first=f.session.tick();f.pending().resolve({result:{status:'ready',action:{type:'pass'},nextState:predicted,nextStateAuthority:'native-prediction',automaticEnding:{kind:scenario==='unknown-terminal'?'unknown':'verified-terminal'}}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(admissions,1);assert.equal(f.saved.length,1);assert.equal(f.game().board.state.outcome.status,'ongoing','prediction cannot finish the authoritative game');
+ const suppress=scenario==='verified-terminal';
+ assert.equal(f.computations(),suppress?1:2,'only a verified FAST terminal prediction declines the optimistic next calculation');
+ if(!suppress)f.pending().resolve({result:{status:'ready',action:{type:'pass'}}});
+ const acknowledged=structuredClone(projection);acknowledged.outcome={status:'p1_win',reason:'p2_commander_destroyed'};
+ f.game().board.state=acknowledged;f.game().gameplayRevision=1;acknowledge();await first;await f.session.tick();
+ assert.equal(f.computations(),suppress?1:2);assert.equal(admissions,1,'terminal acknowledgement never admits a speculative second command');
+ assert.equal(f.game().board.state.outcome.status,'p1_win');
+});
+
+import closureResponse from '../../../packages/computer-player/tests/fixtures/closable-rush-response.json' with {type:'json'};
+test('legal completion preserves three admitted Rush actions and saves null value through normal guarded evidence admission',async t=>{
+ const f=fixture();t.after(()=>f.session.destroy());f.game().computer.seats={p1:null,p2:'babs'};f.game().board.state=structuredClone(closureResponse.initialState);
+ const admissions=[],acknowledge=[];
+ const after=index=>structuredClone(index<2?closureResponse.acceptedPrefix[index].afterState:index===2?closureResponse.beforeState:closureResponse.expectedAfterState);
+ f.transport.applyGameAction=async values=>{
+  values.admissionGuard();const index=admissions.length;
+  assert.deepEqual(values.action,index<3?closureResponse.acceptedPrefix[index].action:{type:'end_turn'});
+  assert.deepEqual(values.state,index===0?closureResponse.initialState:after(index-1));
+  admissions.push(structuredClone(values.action));const receipt=new Promise(resolve=>acknowledge.push(resolve));return admittedHandle({state:after(index)},receipt);
+ };
+ await f.session.tick();await new Promise(resolve=>setImmediate(resolve));
+ for(let index=0;index<3;index++){
+  f.setTime((index+1)*3000);f.pending().resolve({result:{status:'ready',reason:'search',action:closureResponse.acceptedPrefix[index].action,value:.375}});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(admissions.length,index+1);
+  f.game().board.state=after(index);f.game().gameplayRevision=index+1;acknowledge[index]();await new Promise(resolve=>setImmediate(resolve));
+ }
+ assert.equal(f.computations(),4);assert.deepEqual(f.computeRequests().map(request=>request.responseBudget.localIndex),[0,1,2,3]);
+ assert.deepEqual(f.computeRequests().map(request=>request.responseBudget.remainingMilliseconds),[15000,12100,9100,6100]);
+ f.setTime(15000);f.pending().resolve({result:{status:'ready',reason:'native-legal-completion',action:{type:'end_turn'},value:null,valueSource:'not-evaluated',policy:[],actions:[],nodes:0,simulations:0,legalCompletion:{kind:'validated-rush-end-turn',beforeHash:closureResponse.beforeHash,inventoryComplete:false,selectionBasis:'native-legality'}}});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(admissions.length,4);
+ f.game().board.state=after(3);f.game().gameplayRevision=4;acknowledge[3]();await new Promise(resolve=>setImmediate(resolve));await f.session.tick();
+ assert.equal(f.computations(),4);assert.equal(admissions.length,4);assert.deepEqual(admissions.slice(0,3),closureResponse.acceptedPrefix.map(row=>row.action));
+ assert.equal(f.saved.length,4);assert.equal(f.saved[3].attempt.result.value,null);assert.equal(f.saved[3].attempt.result.valueSource,'not-evaluated');assert.equal(f.saved[3].attempt.result.reason,'native-legal-completion');assert.equal(f.game().board.state.turnIndex,58);assert.equal(f.game().board.state.sideToMove,'P1');
+});
+
+for(const change of ['account','generation','expiry'])test(`legal completion keeps the existing ${change} admission fence`,async t=>{
+ const f=fixture();t.after(()=>f.session.destroy());await f.session.tick();await new Promise(resolve=>setImmediate(resolve));
+ if(change==='account')f.changeAccount();if(change==='generation')f.game().computer.generation++;if(change==='expiry')f.setTime(15101);
+ f.pending().resolve({result:{status:'ready',reason:'native-legal-completion',action:{type:'end_turn'},value:null,valueSource:'not-evaluated',actions:[]}});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(f.submissions(),0);
 });

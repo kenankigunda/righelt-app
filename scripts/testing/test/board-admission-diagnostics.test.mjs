@@ -321,7 +321,7 @@ test('error categories remain source-derived and changed output remains hash pro
  assert.throws(()=>transformBoardAdmissionModule(source,altered),/output hash mismatch/);
  const wrongOutput={...recipe,outputSha256:'0'.repeat(64)};assert.throws(()=>transformBoardAdmissionModule(source,wrongOutput),/output hash mismatch/);
  assert.equal(recipe.operations.filter(op=>op.after.includes('runtime-host-error')).length,1);assert.equal(recipe.operations.length,25);
- const unchanged={"/board-adapters/engine-board-adapter.js":"58ff05c0c831ee149183c9a9dfcd0832ca55da8f982e5f98134f31d91d0c6d8c","/shell/live-transport.js":"e5ed7963a16ab7dda4b3fae52408c30ea5624a886fba116b2aa95c4530968874","/board/hosts/shell-host.js":"06e6e88f21e9103acf6a8e1add79e4ba6a983d0e434db9e168ea862ece6623e1","/shell/app.js":"8197317e73ed191788c7fe504d0a2a1306c5ed4352049b00a3bf2fe1c56c0346"};
+ const unchanged={"/board-adapters/engine-board-adapter.js":"58ff05c0c831ee149183c9a9dfcd0832ca55da8f982e5f98134f31d91d0c6d8c","/shell/live-transport.js":"f8bc94c4b5e4b0c04284bfd7eef6d7259ec2cf3946690b6498e90ff16b43f942","/board/hosts/shell-host.js":"06e6e88f21e9103acf6a8e1add79e4ba6a983d0e434db9e168ea862ece6623e1","/shell/app.js":"8197317e73ed191788c7fe504d0a2a1306c5ed4352049b00a3bf2fe1c56c0346"};
  for(const [key,expected] of Object.entries(unchanged)){assert.equal(createHash('sha256').update(JSON.stringify(recipes[key])).digest('hex'),expected);}
 });
 
@@ -883,7 +883,7 @@ async function rulesTimeoutRecipe(){
 }
 test('computer timeout recipe is strictly bound, exactly invertible and preserves the original computer catch entry',async()=>{
  const{all,recipe,source}=await rulesTimeoutRecipe();
- assert.equal(createHash('sha256').update(JSON.stringify(all['/shell/computer-session.js'])).digest('hex'),'f13f9179dd54726019d093f9bef6cd353ef4b45fc192371a905a23bf56e9ff37');
+ assert.equal(createHash('sha256').update(JSON.stringify(all['/shell/computer-session.js'])).digest('hex'),'cbf7c7c4087f7f10fe90ebaac83b28b5da0780af95d9e41dc27f0bd09964b8ba');
  assert.equal(recipe.operations.length,1);const op=recipe.operations[0];assert.equal(op.anchorCount,1);
  const output=transformBoardAdmissionModule(source,recipe);assert.equal(output.slice(op.start,op.start+op.after.length),op.after);
  assert.equal(output.slice(0,op.start)+op.before+output.slice(op.start+op.after.length),source);

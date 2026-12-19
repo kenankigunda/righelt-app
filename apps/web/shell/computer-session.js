@@ -1,6 +1,8 @@
+import {createComputerResponseClock} from './computer-response-clock.js';
+import {FAST_COMPUTER_RESPONSE_POLICY} from '../generated/packages/shared-types/src/computer-response.js';
 import {createComputerSpeculation} from './computer-speculation.js';
-import {isCompletedGame,isOngoingGame} from './game-lifecycle.js';
-import { COMPUTER_CAPABILITIES, COMPUTER_TIMING, COMPUTER_PROFILES, CURRENT_COMPUTER_MODEL, computerProfileFor } from '../generated/packages/shared-types/src/computer-play.js';
+import {isCompletedGame,isOngoingGame,isTerminalOutcome} from './game-lifecycle.js';
+import { COMPUTER_CAPABILITIES, COMPUTER_TIMING, COMPUTER_PROFILES, CURRENT_COMPUTER_MODEL, computerProfileFor, computerModelSearchPolicy } from '../generated/packages/shared-types/src/computer-play.js';
 import { SYNC_TIMING, canonicalCommandJson } from '../generated/packages/shared-types/src/sync-protocol.js';
 import { computerRetryDisposition } from './computer-recovery.js';
 import { createForegroundRecoveryWait } from './foreground-recovery.js';
@@ -11,12 +13,15 @@ import { ComputerRuntime } from './computer-runtime.js';
 
 export const COMPUTER_PRESENTATION = Object.freeze({ immediate: 'immediate', progress: 'progress' });
 
-export function createComputerSession({ getContext, onChange = () => {}, runtime = new ComputerRuntime(), analysisRuntime = new ComputerRuntime(), clock = () => Date.now(), timers = globalThis, deviceId = crypto.randomUUID() }) {
+export function createComputerSession({ getContext, onChange = () => {}, runtime = new ComputerRuntime(), analysisRuntime = new ComputerRuntime(), clock = () => Date.now(), responseNow = () => performance.now(), timers = globalThis, deviceId = crypto.randomUUID() }) {
   let status = { phase: 'idle' }, statusScope = null, epoch = 0, active = null, busy = false, renewedAt = 0, recovery = null, pendingSubmission = null, pendingSubmissionScope = null;
   let analysis = null, analysisContext = null, analysisEpoch = 0, lastPositionRevision = null, destroyed = false;
   let activityScope = null, waitingSince = null, waitingRevision = null, lastAcquisitionFailure = null, acquisitionAttempts = 0, retryAt = 0;
   const workFor = createComputerControlWork();
-  const speculation=createComputerSpeculation({compute:(request,progress)=>runtime.compute(request,progress),onChange,clock});
+  const responseClock = createComputerResponseClock({clock:responseNow});
+  const fastModel = game => computerModelSearchPolicy(game?.computer?.modelId)===FAST_COMPUTER_RESPONSE_POLICY;
+  const requireResponseTime = deadline => {if(!responseClock.live(deadline))throw Error('computer_response_budget');};
+  const speculation=createComputerSpeculation({compute:(request,progress)=>runtime.compute(request,progress),onChange,clock,responseNow});
   const progressWork = new Map();
   let acknowledgedLease = null;
   const repetitions = new Map();
@@ -89,7 +94,7 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
   };
   const keyFor = ({ game, accountGeneration }) => game ? `${accountGeneration}:${game.id}:${game.gameplayRevision}:${game.computer?.generation}:${game.computer?.modelId}` : null;
   const current = () => { const context = getContext(); return { ...context, key: keyFor(context) }; };
-  const cancelWork = (reason, {preserveIdle = false} = {}) => { cancelPhaseDeadline(); epoch++; speculation.discard();runtime.cancel(reason,{preserveIdle}); };
+  const cancelWork = (reason, {preserveIdle = false} = {}) => { if(reason!=='position-or-control-changed')responseClock.reset(); cancelPhaseDeadline(); epoch++; speculation.discard();runtime.cancel(reason,{preserveIdle}); };
   const sameRuntimeScope = (previous, context) => Boolean(previous?.game && context.game
     && sameOwnerScope(ownerScope(previous), context)
     && previous.game.computer?.ownerId === context.game.computer?.ownerId
@@ -125,7 +130,8 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
     const latest=current();
     if (!isOngoingGame(context.game) || latest.game?.id===context.game.id && !isOngoingGame(latest.game)) return;
     if (action!=='release' && (latest.key!==context.key || !sameOwnerScope(ownerScope(context),latest))) return;
-    const result = await context.transport.computerControl(context.game.id, { action, deviceId, generation: context.game.computer.generation });
+    const result = await context.transport.computerControl(context.game.id, { action, deviceId, generation: context.game.computer.generation,
+      ...(['upgrade', 'decline-upgrade'].includes(action) ? { targetModelId: CURRENT_COMPUTER_MODEL.id } : {}) });
     // Public leases omit authentication context. A stable tab ID alone cannot
     // establish ownership after account/transport replacement. Only an accepted
     // control response in this exact scope establishes local authority.
@@ -207,6 +213,7 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
     tickVersion++;
     if (destroyed) return;
     const context = current(), game = context.game, work = workFor(context);
+    responseClock.observe(context,{controllerAuthoritative:!busy&&!pendingSubmission&&!speculation.snapshot()});
     if (decisionRetry && (!context.visible || !context.authenticated || context.key !== decisionRetry.key || !sameOwnerScope(decisionRetry.scope, context))) { decisionRetry = null; retryWait.reset(); }
     updateActivity(context);
     if (analysis && (analysis.gameId !== game?.id || analysisContext?.accountGeneration !== context.accountGeneration || analysisContext?.transport !== context.transport || !context.authenticated)) {
@@ -308,7 +315,9 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
     const candidate=!retained?speculation.take(game,`${context.accountGeneration}:${game.id}`):null;
     const run = ++epoch, attemptId = retained?.attemptId ?? candidate?.proof.attemptId ?? crypto.randomUUID(), seed = retained?.proof.seed ?? candidate?.proof.seed ?? crypto.getRandomValues(new Uint32Array(1))[0], startedAt = retained?.base.startedAt ?? candidate?.startedAt ?? clock();
     const proof = retained?.proof ?? { deviceId, generation: game.computer.generation, modelId: game.computer.modelId, profile, profileVersion: COMPUTER_PROFILES[profile].version, seed, attemptId };
-    const base = retained?.base ?? { proof, gameId: game.id, gameplayRevision: game.gameplayRevision, fingerprint: deterministicStateHash(game.board.state), startedAt, state: structuredClone(game.board.state) };
+    const responseBudget = fastModel(game) ? responseClock.forState(context,game.board.state) : null;
+    const responseDeadline = retained?.base.responseDeadline ?? candidate?.responseDeadline ?? responseBudget?.deadline;
+    const base = retained?.base ?? { ...(responseDeadline!==undefined?{responseDeadline}:{}), proof, gameId: game.id, gameplayRevision: game.gameplayRevision, fingerprint: deterministicStateHash(game.board.state), startedAt, state: structuredClone(game.board.state) };
     const decisionIsCurrent = () => {
       const latest = current();
       return run === epoch && isOngoingGame(latest.game) && latest.visible && latest.authenticated && latest.key === context.key
@@ -322,9 +331,11 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
     };
     publish({ phase: attempt ? 'saving' : 'preparing', startedAt, profile, attemptId, progress: null, message: null });
     try {
+      requireResponseTime(responseDeadline);
       if (!attempt) {
-        const response = candidate ? await candidate.promise : await runtime.compute({ gameId: game.id, gameplayRevision: game.gameplayRevision, state: game.board.state, modelId: game.computer.modelId, profile, seed, controlGeneration: game.computer.generation }, progress => { if (run === epoch && sameOwnerScope(ownerScope(context), current())) { noteProgress(context, progress); publish({ phase: progress.phase, progress }, context, COMPUTER_PRESENTATION.progress); } });
+        const response = candidate ? await candidate.promise : await runtime.compute({ gameId: game.id, gameplayRevision: game.gameplayRevision, state: game.board.state, modelId: game.computer.modelId, profile, seed, controlGeneration: game.computer.generation, ...(responseBudget?{responseBudget:{remainingMilliseconds:Math.max(0,responseDeadline-responseNow()),localIndex:responseBudget.localIndex}}:{}) }, progress => { if (run === epoch && sameOwnerScope(ownerScope(context), current())) { noteProgress(context, progress); publish({ phase: progress.phase, progress }, context, COMPUTER_PRESENTATION.progress); } });
         if(!response)throw candidate?.error??Error('speculation_discarded');
+        requireResponseTime(responseDeadline);
         // Retain the exact JSON payload the API stores, including omission of
         // undefined optional diagnostics, for an unambiguous recovery compare.
         attempt = JSON.parse(JSON.stringify({ ...base, completedAt: candidate?.completedAt??clock(), outcome: response.result.status, result: response.result, cacheAvailable: runtime.cacheAvailable, evidenceSource: 'client-reported' }));
@@ -349,6 +360,7 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
         await context.transport.decisionAttempt(game.id, { operation: 'write', kind: 'computer', attemptId, attempt }); saved = true;
       }
       if (!decisionIsCurrent()) { decisionRetry = null; return; }
+      requireResponseTime(responseDeadline);
       if (attempt.result.status !== 'ready') throw new Error(attempt.result.reason);
       // A routine renewal keeps the same control generation. Preserve completed
       // calculation while its durable receipt settles instead of calculating again.
@@ -372,16 +384,27 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
         return;
       }
       publish({ phase: 'saving', progress: null }, context);
-      const handle = await context.transport.applyGameAction({ gameId: game.id, state: game.board.state, action: attempt.result.action, computer: proof });
+      requireResponseTime(responseDeadline);
+      const handle = await context.transport.applyGameAction({ gameId: game.id, state: game.board.state, action: attempt.result.action, computer: proof, ...(responseDeadline!==undefined?{admissionGuard:()=>{requireResponseTime(responseDeadline);if(!decisionIsCurrent())throw Object.assign(Error('stale_state'),{code:'stale_state'});}}:{}) });
       if (!handle?.committed) throw Object.assign(new Error(handle?.validation?.code ?? 'move-not-submitted'), { code: handle?.validation?.code ?? 'move-not-submitted' });
       pendingSubmission = handle.committed; pendingSubmissionScope = ownerScope(context);
       decisionRetry = null;
-      const expected=handle.state,nextProfile=expected&&computerProfileFor(game.computer,expected.sideToMove,expected.turnIndex);
-      if(expected?.outcome?.status==='ongoing'&&nextProfile&&!game.computer.paused&&!game.computer.manual&&current().visible&&sameOwnerScope(ownerScope(context),current())){
+      // OperationManager exposes the locally admitted optimistic projection here,
+      // not the server-acknowledged endpoint. It remains the clock/hash input.
+      const expected=handle.result?.state;
+      // A verified FAST terminal prediction can decline wasted preparation, but
+      // cannot replace the projection or the durable command's confirmed result.
+      const predictedTerminal=fastModel(game)&&attempt.result.nextStateAuthority==='native-prediction'
+        &&attempt.result.automaticEnding?.kind==='verified-terminal'
+        &&isTerminalOutcome(attempt.result.nextState?.outcome?.status);
+      if(responseBudget)responseClock.accepted(context,game.board.state,expected);
+      const nextProfile=expected&&computerProfileFor(game.computer,expected.sideToMove,expected.turnIndex);
+      if(!predictedTerminal&&expected?.outcome?.status==='ongoing'&&nextProfile&&!game.computer.paused&&!game.computer.manual&&current().visible&&sameOwnerScope(ownerScope(context),current())){
         const nextSeed=crypto.getRandomValues(new Uint32Array(1))[0],nextAttemptId=crypto.randomUUID();
         const nextProof={deviceId,generation:game.computer.generation,modelId:game.computer.modelId,profile:nextProfile,profileVersion:COMPUTER_PROFILES[nextProfile].version,seed:nextSeed,attemptId:nextAttemptId};
-        speculation.start({scope:`${context.accountGeneration}:${game.id}`,gameId:game.id,revision:game.gameplayRevision+1,generation:game.computer.generation,modelId:game.computer.modelId,state:expected,proof:nextProof,startedAt:clock(),
-          request:{gameId:game.id,gameplayRevision:game.gameplayRevision+1,state:expected,modelId:game.computer.modelId,profile:nextProfile,seed:nextSeed,controlGeneration:game.computer.generation}});
+        const nextBudget=fastModel(game)?responseClock.forState(context,expected):null;
+        speculation.start({...(nextBudget?{responseDeadline:nextBudget.deadline}:{}),scope:`${context.accountGeneration}:${game.id}`,gameId:game.id,revision:game.gameplayRevision+1,generation:game.computer.generation,modelId:game.computer.modelId,state:expected,proof:nextProof,startedAt:clock(),
+          request:{gameId:game.id,gameplayRevision:game.gameplayRevision+1,state:expected,modelId:game.computer.modelId,profile:nextProfile,seed:nextSeed,controlGeneration:game.computer.generation,...(nextBudget?{responseBudget:{remainingMilliseconds:nextBudget.remainingMilliseconds,localIndex:nextBudget.localIndex}}:{})}});
       }
       await pendingSubmission;
       decisionRetry = null;

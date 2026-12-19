@@ -1,0 +1,38 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {ComputerRuntime} from '../shell/computer-runtime.js';
+import {CURRENT_COMPUTER_MODEL,DECEMBER_17_2026_COMPUTER_MODEL,DECEMBER_16_2026_COMPUTER_MODEL,DECEMBER_13_2026_COMPUTER_MODEL,CANDIDATE_C_COMPUTER_MODEL} from '../generated/packages/shared-types/src/computer-play.js';
+const state={boardSize:10,pieces:[],sideToMove:'P1',turnIndex:0,continuation:null,outcome:{status:'ongoing'}};
+function fixture(modelId=CURRENT_COMPUTER_MODEL.id){let now=900000;const timers=new Map();let serial=0;const worker={messages:[],postMessage(m){this.messages.push(m);},terminate(){this.terminated=true;}};const runtime=new ComputerRuntime({now:()=>now,timers:{setTimeout(fn,ms){timers.set(++serial,{fn,ms});return serial;},clearTimeout(id){timers.delete(id);}}});runtime.worker=worker;runtime.modelId=modelId;runtime.supportedSearchPolicies=['fast500-v1'];return {runtime,worker,timers,setTime:t=>now=t,request:{gameId:'g',gameplayRevision:1,state,modelId,profile:'horus',seed:7,controlGeneration:1},send(){const m=worker.messages.at(-1);runtime.receive(worker,{...m,type:'computed',result:{status:'ready'}});}};}
+test('FAST500 models carry finite remaining duration while stock keeps its public budget',async()=>{for(const [model,fast]of [[CURRENT_COMPUTER_MODEL,true],[DECEMBER_17_2026_COMPUTER_MODEL,true],[DECEMBER_16_2026_COMPUTER_MODEL,true],[DECEMBER_13_2026_COMPUTER_MODEL,true],[CANDIDATE_C_COMPUTER_MODEL,false]]){const f=fixture(model.id),op=f.runtime.compute({...f.request,responseBudget:{remainingMilliseconds:4000,localIndex:3}});await Promise.resolve();await Promise.resolve();const m=f.worker.messages.at(-1);assert.equal(m.profile.simulations,128);if(fast){assert.equal(m.searchPolicy,'fast500-v1');assert.deepEqual(m.responseBudget,{remainingMilliseconds:4000,localIndex:3});assert.equal(m.deadlineMs,undefined);}else{assert.equal(m.searchPolicy,undefined);assert.equal(m.responseBudget,undefined);}f.send();await op;assert.equal(f.timers.size,0);}});
+test('progress cannot renew shared response deadline; host rejects a late ready packet',async()=>{const f=fixture(),op=f.runtime.compute({...f.request,responseBudget:{remainingMilliseconds:4000,localIndex:1}}),rejected=assert.rejects(op,/computer_response_budget/);await Promise.resolve();await Promise.resolve();const m=f.worker.messages.at(-1);f.setTime(902000);f.runtime.receive(f.worker,{...m,type:'progress',work:100});assert.ok([...f.timers.values()].some(t=>t.ms===4000));f.setTime(904000);f.send();await rejected;assert.equal(f.worker.terminated,true);assert.equal(f.runtime.pending,null);});
+test('cold in-turn preparation spends budget before request; expired preparation never posts work',async()=>{for(const elapsed of [2000,4000]){const f=fixture();let release;f.runtime.prepare=()=>new Promise(r=>release=r);const op=f.runtime.compute({...f.request,responseBudget:{remainingMilliseconds:4000,localIndex:0}});const rejected=elapsed===4000?assert.rejects(op,/computer_response_budget/):null;f.setTime(900000+elapsed);release();await Promise.resolve();await Promise.resolve();if(elapsed===4000){await rejected;assert.equal(f.worker.messages.length,0);}else{assert.equal(f.worker.messages[0].responseBudget.remainingMilliseconds,2000);f.send();await op;}}});
+
+test('FAST500 preparation requires worker policy support; stock initialization remains supported',async()=>{
+ const {readFile}=await import('node:fs/promises');const {sha256}=await import('../shell/verified-assets.js');
+ const payload=new Uint8Array([1,2,3]),hash=await sha256(payload);
+ const modelAssets=new Map([
+  ['/computer/models/trained-20261217-0128.onnx',await readFile(new URL('../computer/models/trained-20261217-0128.onnx',import.meta.url))],
+  ['/computer/models/trained-20261217-2626.onnx',await readFile(new URL('../computer/models/trained-20261217-2626.onnx',import.meta.url))],
+  ['/computer/models/trained-20261216-0064.onnx',await readFile(new URL('../computer/models/trained-20261216-0064.onnx',import.meta.url))],
+  ['/computer/models/trained-20261213-0064.onnx',await readFile(new URL('../computer/models/trained-20261213-0064.onnx',import.meta.url))],
+  ['/computer/models/candidate-c-20261124-2626.onnx',await readFile(new URL('../computer/models/candidate-c-20261124-2626.onnx',import.meta.url))],
+ ]);
+ for(const [model,capabilities,accepted]of [[CURRENT_COMPUTER_MODEL,undefined,false],[CURRENT_COMPUTER_MODEL,['fast500-v1'],true],[DECEMBER_17_2026_COMPUTER_MODEL,['fast500-v1'],true],[DECEMBER_16_2026_COMPUTER_MODEL,undefined,false],[DECEMBER_16_2026_COMPUTER_MODEL,['fast500-v1'],true],[DECEMBER_13_2026_COMPUTER_MODEL,undefined,false],[DECEMBER_13_2026_COMPUTER_MODEL,['fast500-v1'],true],[CANDIDATE_C_COMPUTER_MODEL,undefined,true]]){
+  const manifest={schema:1,runtimeVersion:'fixture-ABI-compatible',assets:Object.fromEntries(['worker','runtimeMjs','runtimeWasm'].map(name=>[name,{url:'/computer/runtime/'+name+'.bin',bytes:payload.length,sha256:hash}]))};
+  let worker;
+  const runtime=new ComputerRuntime({workerFactory:()=>worker={postMessage(message){queueMicrotask(()=>this.onmessage({data:{...message,type:'initialized',modelVersion:message.modelVersion,backend:'wasm',threads:1,...(capabilities?{supportedSearchPolicies:capabilities}:{})}}));},terminate(){this.terminated=true;}},fetchImpl:async url=>{const pathname=new URL(String(url),'https://fixture.invalid').pathname;if(pathname.endsWith('/manifest.json'))return Response.json(manifest);if(pathname.endsWith('.onnx')){const bytes=modelAssets.get(pathname);assert.ok(bytes,`Missing descriptor URL fixture: ${pathname}`);return new Response(bytes);}return new Response(payload);}});
+  try{if(accepted){await runtime.prepare(model.id);assert.equal(runtime.modelId,model.id);}else{await assert.rejects(runtime.prepare(model.id),/runtime-incompatible/);assert.equal(runtime.modelId,null);assert.equal(worker.terminated,true);}}finally{runtime.cancel('fixture-complete');}
+ }
+});
+
+test('actual host requests head Tau128 but retained C17 Tau32 under the same finite FAST clock',async()=>{
+ for(const[model,expected]of [[CURRENT_COMPUTER_MODEL,128],[DECEMBER_17_2026_COMPUTER_MODEL,32]]){
+  const f=fixture(model.id),op=f.runtime.compute({...f.request,profile:'tau',responseBudget:{remainingMilliseconds:4000,localIndex:0}});await Promise.resolve();await Promise.resolve();
+  const m=f.worker.messages.at(-1);assert.equal(m.analysis,false);assert.equal(m.profileKey,'tau');assert.deepEqual([m.profile.simulations,m.profile.temperature,m.profile.maxValueGap,m.profile.version],[expected,.5,.05,'experimental-v1']);assert.equal(m.searchPolicy,'fast500-v1');assert.deepEqual(m.responseBudget,{remainingMilliseconds:4000,localIndex:0});f.send();await op;
+ }
+});
+
+test('head analysis explicitly keeps stock Horus128 with deterministic selection',async()=>{
+ const f=fixture(),op=f.runtime.compute({...f.request,profile:'tau',analysis:true});await Promise.resolve();await Promise.resolve();const m=f.worker.messages.at(-1);
+ assert.equal(m.analysis,true);assert.equal(m.profileKey,'horus');assert.deepEqual([m.profile.simulations,m.profile.temperature,m.profile.maxValueGap],[128,0,0]);assert.equal(m.searchPolicy,undefined);assert.equal(m.responseBudget,undefined);f.send();await op;
+});

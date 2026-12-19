@@ -157,3 +157,9 @@ test('human analysis explanation names the value owner without rewriting raw evi
  assert.match(html,/Root value \(P1\/red\)/,'raw diagnostic coordinate systems remain explicit');
  assert.equal(game.player1.profile.displayName,'Kenan <&>');
 });
+
+test('legal-completion diagnostics display an unavailable model value rather than coercing null to zero',()=>{
+ const state={drafts:new Map(),notes:[],attempts:new Map(),open:new Set(),items:[],attemptPages:{computer:{items:[{attemptId:'close',attempt:{result:{status:'ready',reason:'native-legal-completion',action:{type:'end_turn'},value:null,valueSource:'not-evaluated',nodes:0,simulations:0,actions:[]}}}],cursor:null}}};
+ const html=renderDecisionDebug({game:null,status:{},state,signedIn:true});
+ assert.match(html,/<dt>Root value \(P1\/red\)<\/dt><dd>Unavailable<\/dd>/);assert.match(html,/native-legal-completion/);assert.doesNotMatch(html,/<dt>Root value \(P1\/red\)<\/dt><dd>0(?:\.0+)?<\/dd>/);
+});

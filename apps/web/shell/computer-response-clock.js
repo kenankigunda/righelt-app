@@ -1,0 +1,24 @@
+import {COMPUTER_RESPONSE_LIMITS} from '../generated/packages/shared-types/src/computer-response.js';
+/** Host-owned uninterrupted actual-controller response. Optimistic preparation
+ * spends this same clock; state changes never buy a fresh per-action budget. */
+export function createComputerResponseClock({clock=()=>performance.now()}={}){
+ let response=null;
+ const sameScope=(a,b)=>a&&b&&a.gameId===b.gameId&&a.transport===b.transport&&a.accountGeneration===b.accountGeneration&&a.generation===b.generation&&a.modelId===b.modelId;
+ const scope=context=>({gameId:context.game?.id,transport:context.transport,accountGeneration:context.accountGeneration,generation:context.game?.computer?.generation,modelId:context.game?.computer?.modelId});
+ return {
+  reset(){response=null;},
+  observe(context,{controllerAuthoritative=true}={}){if(response&&(!sameScope(response.scope,scope(context))||!context.visible||!context.authenticated||context.game?.computer?.paused||context.game?.computer?.manual||context.game?.board?.state?.outcome?.status!=='ongoing'||(controllerAuthoritative&&context.game.board.state.sideToMove!==response.controller)))response=null;},
+  forState(context,state){
+   const key=scope(context);if(!response||!sameScope(response.scope,key)||response.controller!==state.sideToMove)response={scope:key,controller:state.sideToMove,startedAt:clock(),deadline:clock()+COMPUTER_RESPONSE_LIMITS.responseMilliseconds,localIndex:0};
+   return {deadline:response.deadline,localIndex:response.localIndex,remainingMilliseconds:Math.max(0,response.deadline-clock()),controller:response.controller};
+  },
+  accepted(context,before,after){
+   if(!response||!sameScope(response.scope,scope(context))||before.sideToMove!==response.controller)return;
+   // Missing optimistic metadata cannot replenish an already admitted response.
+   if(!after){response.localIndex++;return;}
+   if(after.outcome?.status!=='ongoing'||after.sideToMove!==before.sideToMove){response=null;return;}
+   response.localIndex++;
+  },
+  live(deadline){return deadline===undefined||clock()<deadline;},
+ };
+}

@@ -1,4 +1,5 @@
 import { SYNC_TIMING } from './sync-protocol.js';
+import { FAST_COMPUTER_RESPONSE_POLICY } from './computer-response.js';
 /** Browser, server and diagnostics share these public behavior contracts. */
 export const COMPUTER_TIMING = Object.freeze({ phaseLabelAfterMs: 500, detailAfterMs: 5_000, saveNoticeAfterMs: 10_000, stalledAfterMs: 30_000, renewAfterMs: SYNC_TIMING.heartbeatIntervalMs, leaseMs: SYNC_TIMING.inboundTimeoutMs });
 export const COMPUTER_CAPABILITIES = Object.freeze({ resumeHere: 'resume-here-v1' });
@@ -13,10 +14,41 @@ const LEGACY_COMPUTER_MODEL = Object.freeze({
     checkpoint: '04302e437e01868cc48a237df3c3e8621d84dade628511324b6a3e6e438d6291',
     url: '/computer/models/initial-1554.onnx', experimental: true,
 });
-export const CURRENT_COMPUTER_MODEL = Object.freeze({
+export const OCTOBER_2026_COMPUTER_MODEL = Object.freeze({
     id: 'trained-20261029-1086', sha256: 'f5b0f38763f290eaecf7f1958738342bb327f42efe95b5021b1f59b2b78f8a0f', bytes: 322842,
     checkpoint: 'fece7b0b299f3980e257c6c1f29e6f5e5162e32026d73875e78e6c38719c4e44',
     url: '/computer/models/trained-20261029-1086.onnx', experimental: true,
+});
+export const DECEMBER_13_2026_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261213-0064', sha256: 'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e', bytes: 322842,
+    checkpoint: 'ee30bde54a0ac10b134bc6815157734daac112e82c6a5638cd5c2407b694dc9e',
+    url: '/computer/models/trained-20261213-0064.onnx', experimental: true,
+});
+export const DECEMBER_16_2026_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261216-0064', sha256: 'dae6ce3e1f4d4629fdf68ea9cd78724bb9d7d2d28be7bccb4763344578f395e0', bytes: 322842,
+    checkpoint: '5266b5d4df955868a1e6d057b0dc26083cb1fa8f5ab48f95ac264c47b44c2d64',
+    url: '/computer/models/trained-20261216-0064.onnx', experimental: true,
+});
+// New runtime package identity for the unchanged Candidate C export. The date
+// identifies this package, not a new training run or a changed checkpoint.
+export const DECEMBER_17_2026_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261217-2626', sha256: 'c79c65b79f2205e0841104f543a0dcab7c758c33bce2fb6157830d198d94029e', bytes: 322842,
+    checkpoint: '4d3bb8747e4470b853d3a1be3553a7ce9e9c927e2187a99973adbaa0ea45a645',
+    url: '/computer/models/trained-20261217-2626.onnx', experimental: true,
+});
+// Policy-head-only C-parent endpoint; this immutable alias also owns Tau effort128.
+export const DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261217-0128', sha256: '8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211', bytes: 322842,
+    checkpoint: 'b503122e25051eb8f5f0bdea2422d20dd7f831e7fc60deb7e4bb254acb597962',
+    url: '/computer/models/trained-20261217-0128.onnx', experimental: true,
+});
+// Parser-compatible mirror of the selected package descriptor. The immutable
+// descriptors below own registry identity and policy, including after rollback.
+// Regenerate these literal fields from the selected descriptor when promoting.
+export const CURRENT_COMPUTER_MODEL = Object.freeze({
+    id: 'trained-20261217-0128', sha256: '8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211', bytes: 322842,
+    checkpoint: 'b503122e25051eb8f5f0bdea2422d20dd7f831e7fc60deb7e4bb254acb597962',
+    url: '/computer/models/trained-20261217-0128.onnx', experimental: true,
 });
 export const CANDIDATE_A_COMPUTER_MODEL = Object.freeze({
     id: 'candidate-a-20261120-2323', sha256: '1229c22869d8122a5b3b2add4bdd4e0d0e0dcd82df063cf7ff31b20cab179c0e', bytes: 322842,
@@ -34,26 +66,49 @@ export const CANDIDATE_C_COMPUTER_MODEL = Object.freeze({
     url: '/computer/models/candidate-c-20261124-2626.onnx', experimental: true,
 });
 export const COMPUTER_MODEL_CHOICES = Object.freeze([
-    Object.freeze({ id: CURRENT_COMPUTER_MODEL.id, label: 'Incumbent' }),
+    Object.freeze({ id: CURRENT_COMPUTER_MODEL.id, label: 'Current opponent' }),
+    Object.freeze({ id: DECEMBER_16_2026_COMPUTER_MODEL.id, label: 'December 16 opponent' }),
+    Object.freeze({ id: DECEMBER_13_2026_COMPUTER_MODEL.id, label: 'December 13 opponent' }),
+    Object.freeze({ id: OCTOBER_2026_COMPUTER_MODEL.id, label: 'Previous opponent' }),
     Object.freeze({ id: CANDIDATE_A_COMPUTER_MODEL.id, label: 'Candidate A' }),
     Object.freeze({ id: CANDIDATE_B_COMPUTER_MODEL.id, label: 'Candidate B' }),
     Object.freeze({ id: CANDIDATE_C_COMPUTER_MODEL.id, label: 'Candidate C' }),
 ]);
 // This historical HTTP default stays fixed when CURRENT changes in a later release.
 const LEGACY_COMPUTER_MODEL_ID = 'initial-1554';
-// Only published compatible models belong here.
+// Registered compatible model identities, including retained packages.
 export const COMPUTER_MODELS = Object.freeze({
     [LEGACY_COMPUTER_MODEL_ID]: LEGACY_COMPUTER_MODEL,
-    [CURRENT_COMPUTER_MODEL.id]: CURRENT_COMPUTER_MODEL,
+    [OCTOBER_2026_COMPUTER_MODEL.id]: OCTOBER_2026_COMPUTER_MODEL,
+    [DECEMBER_13_2026_COMPUTER_MODEL.id]: DECEMBER_13_2026_COMPUTER_MODEL,
+    [DECEMBER_16_2026_COMPUTER_MODEL.id]: DECEMBER_16_2026_COMPUTER_MODEL,
+    [DECEMBER_17_2026_COMPUTER_MODEL.id]: DECEMBER_17_2026_COMPUTER_MODEL,
+    [DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id]: DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,
     [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
     [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
     [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL,
 });
-export const computerModelUpgradeAvailable = (id) => id === LEGACY_COMPUTER_MODEL_ID;
+// Preserve these model-to-runtime bindings when changing or rolling back the
+// default. Retained games keep their model's calculation contract.
+const COMPUTER_MODEL_SEARCH_POLICIES = Object.freeze({
+    [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+    [DECEMBER_16_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+    [DECEMBER_17_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+    [DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+});
+// Public profile names/versions remain stable; retained model IDs keep their behavior.
+const POLICY_HEAD_TAU_PROFILE = Object.freeze({ ...COMPUTER_PROFILES.tau, simulations: 128 });
+export const computerEffectiveProfile = (modelId, profile) => modelId === DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id && profile === 'tau'
+    ? POLICY_HEAD_TAU_PROFILE : COMPUTER_PROFILES[profile];
+export const computerModelSearchPolicy = (id) => Object.hasOwn(COMPUTER_MODEL_SEARCH_POLICIES, id) ? COMPUTER_MODEL_SEARCH_POLICIES[id] : null;
+export const computerModelUpgradeAvailable = (id) => id !== CURRENT_COMPUTER_MODEL.id && Object.hasOwn(COMPUTER_MODELS, id);
 export const getComputerModel = (id) => Object.hasOwn(COMPUTER_MODELS, id) ? COMPUTER_MODELS[id] : null;
 /** Requests from cached clients predate model pinning and know only the original model. */
 export const computerModelForCreation = (value) => value === undefined
     ? getComputerModel(LEGACY_COMPUTER_MODEL_ID) : typeof value === 'string' ? getComputerModel(value) : null;
+/** Older clients offered the October model and omitted an explicit target. */
+export const computerModelForUpgrade = (value) => value === undefined
+    ? OCTOBER_2026_COMPUTER_MODEL : typeof value === 'string' ? getComputerModel(value) : null;
 export const isComputerProfile = (value) => typeof value === 'string' && Object.hasOwn(COMPUTER_PROFILES, value);
 export function parseComputerSeats(value) {
     if (!value || typeof value !== 'object')
@@ -147,12 +202,17 @@ export function changeComputerControl(control, input) {
         next.manual = true;
         next.paused = false;
     }
-    else if (input.action === 'upgrade') {
-        next.modelId = CURRENT_COMPUTER_MODEL.id;
-        next.declinedModelId = null;
+    else if (input.action === 'upgrade' || input.action === 'decline-upgrade') {
+        const target = computerModelForUpgrade(input.targetModelId);
+        if (!target)
+            throw new Error('invalid_computer_model');
+        if (input.action === 'upgrade') {
+            next.modelId = target.id;
+            next.declinedModelId = null;
+        }
+        else
+            next.declinedModelId = target.id;
     }
-    else if (input.action === 'decline-upgrade')
-        next.declinedModelId = CURRENT_COMPUTER_MODEL.id;
     else
         throw new Error('invalid_computer_action');
     return next;

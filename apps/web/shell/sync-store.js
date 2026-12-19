@@ -1608,8 +1608,8 @@ export const createSyncStore = ({
 
       return handle;
     },
-    applyGameAction: async ({ gameId, state, action, computer }) => {
-      const response = await transport.applyGameAction({ gameId, state, action, computer });
+    applyGameAction: async ({ gameId, state, action, computer, admissionGuard }) => {
+      const response = await transport.applyGameAction({ gameId, state, action, computer, admissionGuard });
       if (!response?.accepted || typeof response?.clientCommandId !== "string") {
         return response;
       }

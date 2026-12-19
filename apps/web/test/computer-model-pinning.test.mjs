@@ -11,12 +11,13 @@ for(const operation of ['createGame','launchHistoryBranch'])for(const requested 
  assert.equal(sent.body.computerModelId,requested??CURRENT_COMPUTER_MODEL.id);assert.deepEqual(sent.body.computer,{p1:'babs',p2:null});
 });
 
-for(const choice of COMPUTER_MODEL_CHOICES.filter(choice=>choice.id!==CURRENT_COMPUTER_MODEL.id))test(`${choice.label} remains pinned without an incumbent-as-upgrade notice`,()=>{
+for(const choice of COMPUTER_MODEL_CHOICES.filter(choice=>choice.id!==CURRENT_COMPUTER_MODEL.id))test(`${choice.label} stays pinned while its owner may explicitly choose the successor`,()=>{
  const control=createComputerControl('owner',{p1:null,p2:'horus'},choice.id);
  const restored=parseComputerControl(JSON.parse(JSON.stringify(control)));
  assert.equal(restored.modelId,choice.id);
- assert.doesNotMatch(renderComputerProgress({id:'candidate',canControlComputer:true,computerTurn:null,computer:restored},{phase:'idle'}),/update is available|Update opponent/);
- assert.equal(CURRENT_COMPUTER_MODEL.id,'trained-20261029-1086');
+ assert.match(renderComputerProgress({id:'candidate',canControlComputer:true,computerTurn:null,computer:restored},{phase:'idle'}),/Update opponent/);
+ assert.equal(restored.modelId,choice.id,'Rendering an offer must not replace a pinned model');
+ assert.notEqual(CURRENT_COMPUTER_MODEL.id,choice.id);
 });
 
 test('retained1554 update notice offers an explicit choice and Keep current never changes its model',()=>{
@@ -28,7 +29,7 @@ test('retained1554 update notice offers an explicit choice and Keep current neve
  assert.match(offered,/data-control="upgrade"[^>]*>[\s\S]*?Update opponent/);
  assert.match(offered,/data-control="decline-upgrade"[^>]*>[\s\S]*?Keep current/);
  assert.deepEqual(original,before,'Rendering the update choice cannot mutate a retained control');
- const declined=changeComputerControl(original,{...input,generation:original.generation,action:'decline-upgrade'});
+ const declined=changeComputerControl(original,{...input,generation:original.generation,action:'decline-upgrade',targetModelId:CURRENT_COMPUTER_MODEL.id});
  assert.equal(declined.modelId,'initial-1554');assert.equal(declined.declinedModelId,CURRENT_COMPUTER_MODEL.id);
  assert.equal(declined.generation,original.generation+1);assert.deepEqual(original,before);
  const reloaded=parseComputerControl(JSON.parse(JSON.stringify(declined)));

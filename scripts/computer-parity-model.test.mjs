@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {computerParityModel,computerParityModelFromArgs} from './computer-parity-model.mjs';
 
-test('default browser proof selects the existing incumbent',()=>{
-  assert.equal(computerParityModel().id,'trained-20261029-1086');
+test('default browser proof selects the exact current model',()=>{
+  assert.equal(computerParityModel().id,'trained-20261217-0128');
 });
 test('explicit candidate browser proof retains its own immutable identity',()=>{
   const model=computerParityModel('candidate-a-20261120-2323');
@@ -15,10 +15,19 @@ test('an unknown requested candidate never substitutes the incumbent',()=>{
   assert.throws(()=>computerParityModel('unpublished-candidate'),/Unknown computer model/);
 });
 test('command arguments default only when the model flag is absent',()=>{
-  assert.equal(computerParityModelFromArgs(['--corpus','states.json']).id,'trained-20261029-1086');
+  assert.equal(computerParityModelFromArgs(['--corpus','states.json']).id,'trained-20261217-0128');
   assert.equal(computerParityModelFromArgs(['--model-id','candidate-a-20261120-2323','--out','proof.json']).id,'candidate-a-20261120-2323');
   for(const args of [['--model-id'],['--model-id','--out','proof.json'],['--model-id',' ']])
     assert.throws(()=>computerParityModelFromArgs(args),/Missing value for --model-id/);
   assert.throws(()=>computerParityModelFromArgs(['--model-id','candidate-a-20261120-2323','--model-id','trained-20261029-1086']),/Duplicate --model-id/);
   assert.throws(()=>computerParityModelFromArgs(['--model-id','unpublished-candidate']),/Unknown computer model/);
+});
+
+test('current browser proof has the selected export and retained models keep their immutable identities',()=>{assert.equal(computerParityModel().sha256,'8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211');assert.throws(()=>computerParityModel('trained-20261212-0064'),/Unknown computer model/);assert.equal(computerParityModel('trained-20261029-1086').sha256,'f5b0f38763f290eaecf7f1958738342bb327f42efe95b5021b1f59b2b78f8a0f');});
+
+test('explicit retained FD browser proof never substitutes the selected successor',()=>{
+ const model=computerParityModel('trained-20261213-0064');
+ assert.equal(model.sha256,'fd388d4adde59542f365a687aa6df65f0fee62b4f5279c426eff3caa6ecb068e');
+ assert.equal(model.checkpoint,'ee30bde54a0ac10b134bc6815157734daac112e82c6a5638cd5c2407b694dc9e');
+ assert.equal(model.url,'/computer/models/trained-20261213-0064.onnx');
 });

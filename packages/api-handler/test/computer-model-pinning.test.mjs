@@ -8,6 +8,7 @@ import {CURRENT_COMPUTER_MODEL,COMPUTER_MODEL_CHOICES,computerModelForCreation} 
 import {prepareImportedHistory} from '../src/decision-archive.ts';
 import {createFakeD1} from './support/fake-d1.mjs';
 import {createFakeGameRooms} from './support/fake-game-rooms.mjs';
+import {handleApiRequest} from './support/v2-test-adapter.mjs';
 const seats={p1:'babs',p2:null};
 function fixture(){
  const env={DB:createFakeD1()};env.GAME_ROOMS=createFakeGameRooms(()=>env);
@@ -17,6 +18,24 @@ function fixture(){
  };
  return {env,call};
 }
+for(const [label,targetModelId,expected]of [['cached client',undefined,'trained-20261029-1086'],['current client',CURRENT_COMPUTER_MODEL.id,CURRENT_COMPUTER_MODEL.id]])test(`${label} model update preserves its explicit target through the room and durable reload`,async()=>{
+ const env={DB:createFakeD1()};env.GAME_ROOMS=createFakeGameRooms(()=>env);
+ const call=async(path,body)=>{
+  const response=await handleApiRequest(new Request(`https://test/api/shell/${path}`,body===undefined?undefined:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),env);
+  return {status:response.status,body:await response.json()};
+ };
+ const created=await call('games',{identityId:'owner',computer:seats,computerModelId:'initial-1554'});
+ assert.equal(created.status,200);const id=created.body.game.id;
+ const control=(action,generation,extra={})=>call(`games/${id}/computer-control`,{identityId:'owner',deviceId:'device-a',action,generation,...extra});
+ const acquired=await control('acquire',created.body.game.computer.generation);assert.equal(acquired.status,200);
+ const generation=acquired.body.game.computer.generation;
+ const rejected=await control('upgrade',generation,{targetModelId:'unknown-model'});assert.equal(rejected.status,409);assert.equal(rejected.body.error,'invalid_computer_model');
+ const unchanged=await call(`games/${id}?identityId=owner`);assert.equal(unchanged.body.game.computer.modelId,'initial-1554');assert.equal(unchanged.body.game.computer.generation,generation);
+ const updated=await control('upgrade',generation,targetModelId===undefined?{}:{targetModelId});assert.equal(updated.status,200);assert.equal(updated.body.game.computer.modelId,expected);
+ env.GAME_ROOMS.restart(id);const restored=await call(`games/${id}?identityId=owner`);assert.equal(restored.body.game.computer.modelId,expected);
+ assert.equal(restored.body.game.computer.generation,generation+1);
+ const stale=await control('upgrade',generation,{targetModelId:CURRENT_COMPUTER_MODEL.id});assert.equal(stale.status,409);assert.equal(stale.body.error,'computer_control_changed');
+});
 for(const [name,requested,expected]of [['legacy omission',undefined,'initial-1554'],...COMPUTER_MODEL_CHOICES.map(choice=>[`explicit ${choice.label}`,choice.id,choice.id])]){
  test(`creation preserves ${name} prepared model across durable reload and conflicting recreation`,async()=>{
   const {env,call}=fixture();const created=await call('games',{gameId:'pinned',computer:seats,...(requested===undefined?{}:{computerModelId:requested})});

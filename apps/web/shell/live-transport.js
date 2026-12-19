@@ -1308,10 +1308,14 @@ export const createLiveTransportStore = ({
     }
   };
 
-  const enqueueOptimisticCommand = async ({ gameId, command }) => {
+  const enqueueOptimisticCommand = async ({ gameId, command, admissionGuard }) => {
+    // Local preparation permission only. Never serialize this callback or reuse
+    // it after journal admission: durable commands retain their original owner.
+    const checkAdmission = () => {if(admissionGuard && admissionGuard()===false)throw Object.assign(Error('computer_response_budget'),{code:'computer_response_budget'});};
     const contextEpoch = rulesEpoch;
     const optimistic = getOptimisticState(gameId);
     const admission = optimistic.admission.catch(() => {}).then(async () => {
+      checkAdmission();
       assertActive();
       assertRulesContext(contextEpoch, gameId);
       if (auth?.enabled && (!auth.session.authenticated)) throw Object.assign(new Error("invalid_credentials"), { code: "invalid_credentials" });
@@ -1361,6 +1365,7 @@ export const createLiveTransportStore = ({
       optimistic.projectionJob = null;
       optimistic.admissionProjection = true;
       try {
+        checkAdmission();
         let projection = await rulesExecutor.project(`admit:${gameId}`, { authoritativeGame: base, identityId, queue: [...optimistic.pendingCommands.filter(entry => entry.kind !== "shared"), command] });
         assertActive();
         assertRulesContext(contextEpoch, gameId);
@@ -1379,6 +1384,7 @@ export const createLiveTransportStore = ({
         }
         if (!projection.ok) return projection;
         if (latest !== base) projection = rebaseProjectedMetadata(projection, latest);
+        checkAdmission();
         try { await commandJournal.admit(envelope); }
         catch (error) { optimistic.unsavedCommand = command; blockStorage(gameId, error); throw error; }
         assertActive();
@@ -2217,7 +2223,7 @@ export const createLiveTransportStore = ({
     return body;
   };
 
-  const applyGameAction = async ({ gameId, state, action, notation, computer }) => {
+  const applyGameAction = async ({ gameId, state, action, notation, computer, admissionGuard }) => {
     const command = {
       kind: "apply",
       clientCommandId: createClientCommandId({ gameId, identityId, random }),
@@ -2227,7 +2233,7 @@ export const createLiveTransportStore = ({
       notation: notation ?? defaultNotationForAction(action),
       queuedAt: new Date().toISOString(),
     };
-    const optimistic = await enqueueOptimisticCommand({ gameId, command });
+    const optimistic = await enqueueOptimisticCommand({ gameId, command, admissionGuard });
     if (!optimistic.ok) {
       return {
         ok: true,

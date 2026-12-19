@@ -38,12 +38,12 @@ export type SearchResult = ({
   policy: { index: number; probability: number }[]; policyMask: boolean; fallback: ModelFallback | null;
   actions: ActionReport[]; seed: number; nodes: number; simulations: number;
   elapsedMs: number; engineBudget: EngineBudget; stopped: "complete" | "deadline" | "node-limit";
-  reason: "immediate-win" | "forced-win" | "search" | "unavoidable-loss" | "model-fallback";
+  reason: "immediate-win" | "forced-win" | "search" | "unavoidable-loss" | "model-fallback" | "native-complete-singleton";
 } | {
   status: "recovery"; reason: "terminal" | "no-legal-actions" | "incomplete-safety" | "no-completed-search";
   actions: ActionReport[]; nodes: number; simulations: number; elapsedMs: number; engineBudget: EngineBudget;
   stopped: "complete" | "deadline" | "node-limit";
-}) & { decisionCache?: DecisionCacheStats; rootExploration?: RootExplorationEvidence; rootPriorConditioning?: {version:string;indices:number[];priors:number[];puctSelections:number} };
+}) & { singletonFast?: {attempted:boolean;complete:boolean;unknown:number;checked:number;indices:number[];used:boolean;modelForwards:number;mctsSimulations:number;fabricatedVisits:boolean;reason:string|null}; valueSource?: "root-model-absolute-P1"|"exact-next-terminal-absolute-P1"; decisionCache?: DecisionCacheStats; rootExploration?: RootExplorationEvidence; rootPriorConditioning?: {version:string;indices:number[];priors:number[];puctSelections:number} };
 
 type Edge = { index: number; action: Action; prior: number; policyLogit: number; visits: number; sum: number; child?: Node; resolved?: GameState; transitionLimited?: boolean };
 type Node = { state: GameState; edges?: Edge[]; enumerationLimited?: boolean; value?: number; visits: number; sum: number };

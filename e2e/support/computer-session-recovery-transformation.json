@@ -1,13 +1,13 @@
 {
   "/shell/computer-session.js": {
     "file": "apps/web/shell/computer-session.js",
-    "sourceSha256": "ccb1454784c0fe28f1e99c949f83c2792cc3bb233d82fcfcea7e599cacf0370a",
-    "outputSha256": "aa8536550b60a9d86f9705f9b6a7096f791696172601772961ffd6437c73c40e",
+    "sourceSha256": "1a6bbf4aba1d5c7e271f796a0a9e0e9b87006320c277af5426b3310ed159d216",
+    "outputSha256": "a8fd40412b2fe6188219de9151362fe991fb977a8712a0ef04cece16e7ff6d5d",
     "prefix": "",
     "operations": [
       {
-        "start": 29594,
-        "end": 29727,
+        "start": 32226,
+        "end": 32359,
         "before": "if (run === epoch) { decisionRetry = null; recovery = context.key; publish({ phase: 'recovery', message: error.message }, context); }",
         "after": "if (run === epoch) { decisionRetry = null; try{globalThis.__boardAdmissionRecovery?.(error);}catch{} recovery = context.key; publish({ phase: 'recovery', message: error.message }, context); }",
         "anchor": "if (run === epoch) { decisionRetry = null; recovery = context.key; publish({ phase: 'recovery', message: error.message }, context); }",

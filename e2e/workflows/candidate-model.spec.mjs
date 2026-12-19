@@ -1,8 +1,9 @@
+import {isOperationRequest,operationValues} from '../support/shared-request.mjs';
 import {test,expect} from '@playwright/test';
 import {ownedContexts} from '../support/owned-contexts.mjs';
 import {waitForPlayableBoard} from '../../scripts/validation/browser-navigation.mjs';
 import {readFile} from 'node:fs/promises';
-import {COMPUTER_MODEL_CHOICES,getComputerModel,CURRENT_COMPUTER_MODEL as incumbent} from '../../packages/shared-types/src/computer-play.ts';
+import {CURRENT_COMPUTER_MODEL as candidate,OCTOBER_2026_COMPUTER_MODEL as legacy} from '../../packages/shared-types/src/computer-play.ts';
 import {STORAGE_GENERATION_HEADER} from '../../packages/shared-types/src/storage-policy.js';
 import {waitForLegacyIdentity,submitPlayableAction,switchGamePanel} from '../support/app.mjs';
 import {readProjectedGame,waitForComputerDecision,waitForOpponentReady} from '../support/computer-projection.mjs';
@@ -16,10 +17,18 @@ const post=(page,route,body)=>page.evaluate(async({route,body,header})=>{
   return response.json();
 },{route,body,header:STORAGE_GENERATION_HEADER});
 
-for(const choice of COMPUTER_MODEL_CHOICES.filter(item=>item.id!==incumbent.id)){
-const candidate=getComputerModel(choice.id);
-test.describe(choice.label,()=>{
-for(const profile of ['babs','tau','horus'])test(`${choice.label} ${profile} branches, plays Red, and survives reload`,async({page},info)=>{
+async function expectNoModelMenu(dialog){
+  await expect(dialog.locator('[data-computer-model-choice]')).toHaveCount(0);
+  await expect(dialog.locator('input[type=radio][value^=candidate-],input[type=radio][value^=trained-],input[type=radio][value=initial-1554]')).toHaveCount(0);
+}
+
+test.describe('One current opponent',()=>{
+  test.beforeAll(()=>{
+    expect(candidate.id).toBe('trained-20261217-0128');
+    expect(candidate.sha256).toBe('8262960156619d68f24517a3671440eb7101681c7a679060a03c1f2d5da8d211');
+    expect(legacy.id).toBe('trained-20261029-1086');
+  });
+for(const profile of ['babs','tau','horus'])test(`Current opponent ${profile} automatically branches with the current model, plays Red, and survives reload`,async({page},info)=>{
   await page.goto('/');await waitForLegacyIdentity(page);
   const catalog=JSON.parse(await readFile(new URL('../../apps/web/scenarios/catalog.json',import.meta.url),'utf8'));
   const scenario=catalog.scenarios.find(item=>item.title==='Capture supply point to win by unsupplying the commander');
@@ -33,10 +42,8 @@ for(const profile of ['babs','tau','horus'])test(`${choice.label} ${profile} bra
   const chooser=page.getByRole('dialog',{name:'Create a new game here',exact:true});
   await chooser.getByRole('group',{name:'Opponent',exact:true}).locator(`input[value="${profile}"]`).check();
   await chooser.getByRole('radio',{name:'Blue',exact:true}).check();
-  await expect(chooser.getByRole('radio',{name:'Incumbent',exact:true})).toBeChecked();
-  await chooser.getByRole('radio',{name:choice.label,exact:true}).check();
+  await expectNoModelMenu(chooser);
   await expect(chooser.getByRole('button',{name:'Start game',exact:true})).toBeEnabled({timeout:45000});
-  await expect(chooser.getByRole('radio',{name:choice.label,exact:true})).toBeChecked();
   if(profile==='babs'){
     await chooser.evaluate(dialog=>{dialog.scrollTop=0;});
     await page.screenshot({path:info.outputPath('candidate-branch-desktop.png')});
@@ -60,7 +67,7 @@ for(const profile of ['babs','tau','horus'])test(`${choice.label} ${profile} bra
   }finally{await popup.close();}
 });
 
-for(const profile of ['babs','tau','horus'])test.describe(`${choice.label} ${profile} retained story game`,()=>{
+for(const profile of ['babs','tau','horus'])test.describe(`${profile} retained current-model story game`,()=>{
   // Two existing 60-second workflow budgets retain one actual browser/game.
   // Failed preparation skips its dependent continuation, without replacement.
   test.describe.configure({mode:'serial'});
@@ -73,16 +80,13 @@ for(const profile of ['babs','tau','horus'])test.describe(`${choice.label} ${pro
     page=await context.newPage();
   });
   test.afterAll(async()=>{await owned?.close();});
-  test('selects the candidate and accepts a real Blue decision',async({},info)=>{
+  test('automatically uses the current model and accepts a real Blue decision',async({},info)=>{
     await page.goto('/');await waitForLegacyIdentity(page);
     identity=await page.evaluate(()=>localStorage.getItem('righelt.identity.id.v1'));
     await page.locator(`[data-action="opponent-story"][data-opponent="${profile}"]`).click();
     const story=page.locator('dialog.opponent-story-modal');
-    await expect(story.getByRole('radio',{name:'Incumbent',exact:true})).toBeChecked();
-    await story.getByRole('radio',{name:choice.label,exact:true}).check();
+    await expectNoModelMenu(story);
     await waitForOpponentReady(page);
-    await expect(story.getByRole('radio',{name:choice.label,exact:true})).toBeChecked();
-    expect(await story.getByRole('radio',{name:choice.label,exact:true}).evaluate(input=>getComputedStyle(input).appearance)).toBe('radio');
     if(profile==='babs')await page.screenshot({path:info.outputPath('candidate-story-mobile.png')});
     const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/shell/games'&&r.request().method()==='POST');
     await story.getByRole('button',{name:`Play ${profile==='babs'?'Babs':profile==='tau'?'Tau':'Horus'}`,exact:true}).click();
@@ -99,7 +103,7 @@ for(const profile of ['babs','tau','horus'])test.describe(`${choice.label} ${pro
     expect(played.moves.some(move=>move.computerProof?.modelId===candidate.id&&move.computerProof.profile===profile)).toBe(true);
     await info.attach('accepted-blue-candidate',{contentType:'application/json',body:JSON.stringify({modelId:candidate.id,modelSha256:candidate.sha256,profile,gameId:game.id,moves:played.moves})});
   });
-  test('reloads that exact saved game and continues with the pinned candidate',async({},info)=>{
+  test('reloads that exact saved game and continues with the pinned current opponent',async({},info)=>{
     expect(game).toBeTruthy();expect(played).toBeTruthy();
     await page.reload();await expect(page.getByTestId('game-shell')).toHaveAttribute('data-game-id',game.id);
     await waitForPlayableBoard(page);
@@ -129,36 +133,56 @@ for(const profile of ['babs','tau','horus'])test.describe(`${choice.label} ${pro
       }
     }
     const after=await projected(page,game.id);continued=fresh(after);
-    expect(continued,'A new candidate decision must be durably accepted after reload').toBeTruthy();
+    expect(continued,'A new current-model decision must be durably accepted after reload').toBeTruthy();
     expect(after.computer.modelId).toBe(candidate.id);
     await info.attach('continued-candidate-after-reload',{contentType:'application/json',body:JSON.stringify({profile,gameId:game.id,modelId:candidate.id,modelSha256:candidate.sha256,savedDecision:saved,continuedDecision:continued})});
     await page.goto('/');await page.locator(`[data-action="opponent-story"][data-opponent="${profile}"]`).click();
-    await expect(page.getByRole('radio',{name:'Incumbent',exact:true})).toBeChecked();
-    expect(incumbent.id).toBe('trained-20261029-1086');
+    await expectNoModelMenu(page.locator('dialog.opponent-story-modal'));
+    expect(candidate.id).toBe('trained-20261217-0128');
   });
 });
 
 
-test(`a finished incumbent game can start an explicitly selected ${choice.label} rematch`,async({page})=>{
+
+test('a retained Candidate C game uses the new runtime identity only after its owner updates it',async({page})=>{
+  await page.goto('/');await waitForLegacyIdentity(page);
+  const saved=(await post(page,'/api/shell/games',{creatorSide:'p1',computer:{p1:null,p2:'babs'},computerModelId:'candidate-c-20261124-2626'})).game;
+  await page.goto(`/#/game/${saved.id}`);await waitForPlayableBoard(page);
+  const acknowledged=()=>page.evaluate(async id=>{
+    const identity=localStorage.getItem('righelt.identity.id.v1');
+    const response=await fetch(`/api/shell/games/${encodeURIComponent(id)}?identityId=${encodeURIComponent(identity)}`,{cache:'no-store'});
+    if(!response.ok)throw Error(`Saved-game read failed: ${response.status}`);
+    return(await response.json()).game;
+  },saved.id);
+  const before=await acknowledged();expect(before.computer.modelId).toBe('candidate-c-20261124-2626');
+  const update=page.getByRole('button',{name:'Update opponent',exact:true});await expect(update).toBeVisible();
+  const submitted=page.waitForRequest(request=>isOperationRequest(request,'computer-control')&&operationValues(request)?.action==='upgrade');
+  await update.click();expect(operationValues(await submitted).targetModelId).toBe('trained-20261217-0128');
+  await expect.poll(async()=>(await acknowledged()).computer.modelId).toBe('trained-20261217-0128');
+  const after=await acknowledged();expect(after.computer.generation).toBeGreaterThan(before.computer.generation);
+  expect(after.board.state).toEqual(before.board.state);expect(after.moves).toEqual(before.moves);
+  await page.reload();await waitForPlayableBoard(page);
+  expect((await projected(page,saved.id)).computer.modelId).toBe('trained-20261217-0128');
+});
+
+test(`a finished October-model game rematches with the automatic current model`,async({page})=>{
   await page.goto('/');await waitForLegacyIdentity(page);
   const catalog=JSON.parse(await readFile(new URL('../../apps/web/scenarios/catalog.json',import.meta.url),'utf8'));
   const scenario=catalog.scenarios.find(item=>item.title==='Capture supply point to win by unsupplying the commander');
   const source=(await post(page,'/api/shell/scenarios/import',{scenario})).game;
-  const game=(await post(page,'/api/shell/history/branch',{sourceGameId:source.id,sourceDecisionId:source.moves.at(-1).moveId,creatorSide:'p2',computer:{p1:'babs',p2:null},computerModelId:incumbent.id})).game;
+  const game=(await post(page,'/api/shell/history/branch',{sourceGameId:source.id,sourceDecisionId:source.moves.at(-1).moveId,creatorSide:'p2',computer:{p1:'babs',p2:null},computerModelId:legacy.id})).game;
   await page.goto(`/#/game/${game.id}`);
-  await waitForComputerDecision(page,game.id,'babs',{guest:true,modelId:incumbent.id});
+  await waitForComputerDecision(page,game.id,'babs',{guest:true,modelId:legacy.id});
   await expect.poll(async()=>(await projected(page,game.id)).board.state.outcome.status).toBe('p1_win');
   await page.getByTestId('confirmed-result-notice').getByRole('button',{name:'View result',exact:true}).click();
   await page.getByTestId('game-result').getByRole('button',{name:'Play again',exact:true}).click();
   const rematch=page.getByRole('dialog',{name:'Play again',exact:true});
-  await expect(rematch.getByRole('radio',{name:'Incumbent',exact:true})).toBeChecked();
-  await rematch.getByRole('radio',{name:choice.label,exact:true}).check();
+  await expectNoModelMenu(rematch);
   const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/shell/games'&&r.request().method()==='POST');
   await rematch.getByRole('button',{name:'Start game',exact:true}).click();
   const fresh=(await (await response).json()).game;
   expect(fresh.computer.modelId).toBe(candidate.id);expect(fresh.computer.seats).toEqual({p1:null,p2:'babs'});
-  expect((await projected(page,game.id)).computer.modelId).toBe(incumbent.id);
+  expect((await projected(page,game.id)).computer.modelId).toBe(legacy.id);
 });
 
 });
-}
