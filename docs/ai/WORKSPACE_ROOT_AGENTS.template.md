@@ -64,6 +64,8 @@ Whenever you change parent-workspace guidance, permissions, or settings, update 
 
 `PR validation` over the exact `pr-gate` profile is the only blocking CI aggregate. `Full validation` is retired and must not be awaited. Broad `nightly-full` results are advisory: failed, pending or missing nightly evidence does not independently block review, merge or deployment. Keep explicit feature acceptance, independent review, authorization, retained-state proof and deployed-identity verification separate. Investigate confirmed product defects without restoring a blanket full-suite gate.
 
+An independent review may be performed by a separate in-session subagent with a bounded review task. Prefer that path when it is available. Do not interpret “independent review” as requiring `codex review`, a third-party reviewer, or any other tool that transmits source outside the current agent environment. Use an external review service only after the user separately and explicitly approves that transmission. A missing external-review approval is not a blocker when an in-session subagent can perform the required review.
+
 For end-to-end evidence, integrated PR validation, and autonomous repairs, read the released `__VALIDATION_TOOLS__/skills/validate-and-shepherd/SKILL.md`. Use its CLI with `--candidate /absolute/path` for the intended app checkout. The installed tools stay pinned to a merged revision; a candidate branch is not the tooling source. If the released checkout is missing, report the missing installation and prepare the explicit installer command; do not silently use an unmerged candidate skill. Review readiness, merge authorization, and deployment activation are separate. A paused schedule stays paused until explicitly resumed.
 
 ## Task resources
