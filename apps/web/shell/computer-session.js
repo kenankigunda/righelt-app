@@ -1,5 +1,5 @@
 import {createComputerResponseClock} from './computer-response-clock.js';
-import {FAST_COMPUTER_RESPONSE_POLICY} from '../generated/packages/shared-types/src/computer-response.js';
+import {FAST_COMPUTER_RESPONSE_POLICY,DEFENSIVE_COMPUTER_RESPONSE_POLICY} from '../generated/packages/shared-types/src/computer-response.js';
 import {createComputerSpeculation} from './computer-speculation.js';
 import {isCompletedGame,isOngoingGame,isTerminalOutcome} from './game-lifecycle.js';
 import { COMPUTER_CAPABILITIES, COMPUTER_TIMING, COMPUTER_PROFILES, CURRENT_COMPUTER_MODEL, computerProfileFor, computerModelSearchPolicy } from '../generated/packages/shared-types/src/computer-play.js';
@@ -19,7 +19,7 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
   let activityScope = null, waitingSince = null, waitingRevision = null, lastAcquisitionFailure = null, acquisitionAttempts = 0, retryAt = 0;
   const workFor = createComputerControlWork();
   const responseClock = createComputerResponseClock({clock:responseNow});
-  const fastModel = game => computerModelSearchPolicy(game?.computer?.modelId)===FAST_COMPUTER_RESPONSE_POLICY;
+  const fastModel = game => [FAST_COMPUTER_RESPONSE_POLICY,DEFENSIVE_COMPUTER_RESPONSE_POLICY].includes(computerModelSearchPolicy(game?.computer?.modelId));
   const requireResponseTime = deadline => {if(!responseClock.live(deadline))throw Error('computer_response_budget');};
   const speculation=createComputerSpeculation({compute:(request,progress)=>runtime.compute(request,progress),onChange,clock,responseNow});
   const progressWork = new Map();
@@ -333,7 +333,7 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
     try {
       requireResponseTime(responseDeadline);
       if (!attempt) {
-        const response = candidate ? await candidate.promise : await runtime.compute({ gameId: game.id, gameplayRevision: game.gameplayRevision, state: game.board.state, modelId: game.computer.modelId, profile, seed, controlGeneration: game.computer.generation, ...(responseBudget?{responseBudget:{remainingMilliseconds:Math.max(0,responseDeadline-responseNow()),localIndex:responseBudget.localIndex}}:{}) }, progress => { if (run === epoch && sameOwnerScope(ownerScope(context), current())) { noteProgress(context, progress); publish({ phase: progress.phase, progress }, context, COMPUTER_PRESENTATION.progress); } });
+        const response = candidate ? await candidate.promise : await runtime.compute({ gameId: game.id, gameplayRevision: game.gameplayRevision, state: game.board.state, modelId: game.computer.modelId, profile, seed, controlGeneration: game.computer.generation, ...(responseBudget?{responseBudget:{remainingMilliseconds:Math.max(0,responseDeadline-responseNow()),localIndex:responseBudget.localIndex,...(responseBudget.extended!==undefined?{extended:responseBudget.extended}:{})}}:{}) }, progress => { if (run === epoch && sameOwnerScope(ownerScope(context), current())) { noteProgress(context, progress); publish({ phase: progress.phase, progress }, context, COMPUTER_PRESENTATION.progress); } });
         if(!response)throw candidate?.error??Error('speculation_discarded');
         requireResponseTime(responseDeadline);
         // Retain the exact JSON payload the API stores, including omission of
@@ -404,7 +404,7 @@ export function createComputerSession({ getContext, onChange = () => {}, runtime
         const nextProof={deviceId,generation:game.computer.generation,modelId:game.computer.modelId,profile:nextProfile,profileVersion:COMPUTER_PROFILES[nextProfile].version,seed:nextSeed,attemptId:nextAttemptId};
         const nextBudget=fastModel(game)?responseClock.forState(context,expected):null;
         speculation.start({...(nextBudget?{responseDeadline:nextBudget.deadline}:{}),scope:`${context.accountGeneration}:${game.id}`,gameId:game.id,revision:game.gameplayRevision+1,generation:game.computer.generation,modelId:game.computer.modelId,state:expected,proof:nextProof,startedAt:clock(),
-          request:{gameId:game.id,gameplayRevision:game.gameplayRevision+1,state:expected,modelId:game.computer.modelId,profile:nextProfile,seed:nextSeed,controlGeneration:game.computer.generation,...(nextBudget?{responseBudget:{remainingMilliseconds:nextBudget.remainingMilliseconds,localIndex:nextBudget.localIndex}}:{})}});
+          request:{gameId:game.id,gameplayRevision:game.gameplayRevision+1,state:expected,modelId:game.computer.modelId,profile:nextProfile,seed:nextSeed,controlGeneration:game.computer.generation,...(nextBudget?{responseBudget:{remainingMilliseconds:nextBudget.remainingMilliseconds,localIndex:nextBudget.localIndex,...(nextBudget.extended!==undefined?{extended:nextBudget.extended}:{})}}:{})}});
       }
       await pendingSubmission;
       decisionRetry = null;

@@ -2,6 +2,7 @@ import type { RetreatRuleOptions } from '../../shared-types/src/retreat-rules';
 import { applyAction, normalizeState, resolveToStability } from "../../game-engine/src/index";
 import type { Action, GameState } from "../../shared-types/src/engine";
 import { clearTransientTurnFlags } from "../../shared-types/src/shell-live-turn.js";
+import { evaluateActionEnding, endingContextForTransition } from '../../game-engine/src/action-ending';
 
 /** The engine owns controller changes, continuation closure and terminal truth. */
 export function transition(state: GameState, action: Action, options?: RetreatRuleOptions): GameState {
@@ -13,6 +14,19 @@ export function transition(state: GameState, action: Action, options?: RetreatRu
     return resolveToStability(next, { artifactMode: "minimal" });
   }
   return next;
+}
+
+/** Current native ending semantics, separate from retained search-policy replay.
+ * The simulated action establishes turn ownership, never accepted Push history.
+ * Unknown ending evidence leaves the position ongoing rather than inventing a win.
+ */
+export function transitionWithEnding(state: GameState, action: Action, options?: RetreatRuleOptions): GameState {
+  return evaluateTransitionWithEnding(state, action, options).state;
+}
+
+export function evaluateTransitionWithEnding(state: GameState, action: Action, options?: RetreatRuleOptions) {
+  const next = transition(state, action, options);
+  return evaluateActionEnding(next, endingContextForTransition(state, next));
 }
 
 export function terminalValue(state: GameState): number | undefined {

@@ -1,9 +1,9 @@
-import {COMPUTER_MODELS,COMPUTER_PROFILES,DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,computerEffectiveProfile,computerModelSearchPolicy} from '../../../packages/shared-types/src/computer-play.ts';
-import {FAST_COMPUTER_RESPONSE_POLICY, computerSearchDeadline, computerResponseAbortDelay} from '../../../packages/shared-types/src/computer-response.ts';
+import {COMPUTER_MODELS,COMPUTER_PROFILES,DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,DEFENSIVE_2026_COMPUTER_MODEL,getComputerModel,computerEffectiveProfile,computerModelSearchPolicy} from '../../../packages/shared-types/src/computer-play.ts';
+import {FAST_COMPUTER_RESPONSE_POLICY, DEFENSIVE_COMPUTER_RESPONSE_POLICY, computerSearchDeadline, computerResponseAbortDelay} from '../../../packages/shared-types/src/computer-response.ts';
 import * as ort from 'onnxruntime-web/wasm';
 import { encodeState, legalActionMap, selectMove, selectFastMove, experimentConfig } from '../../../packages/computer-player/src/index.ts';
 import { deterministicStateHash } from '../../../packages/game-engine/src/index.ts';
-let session, modelVersion, busy = false, work = 0, lastProgressAt = 0;
+let session, modelVersion, initializedModelId, busy = false, work = 0, lastProgressAt = 0;
 const identityNames = ['gameId', 'gameplayRevision', 'fingerprint', 'generation', 'modelVersion', 'profileVersion', 'seed'];
 async function evaluate(encoded) {
   if (!session) throw new Error('Model is not initialized');
@@ -23,6 +23,7 @@ self.onmessage = async ({ data }) => {
     if (!Number.isSafeInteger(id) || !Number.isSafeInteger(generation)) throw new Error('Invalid correlation identity');
     if (type === 'initialize') {
       if (session) throw new Error('Model already initialized for this worker');
+      if (data.modelId !== undefined && getComputerModel(data.modelId)?.sha256 !== data.modelVersion) throw Error('Invalid model package identity');
       if (data.runtimeVersion !== ort.env.versions.web) throw new Error('Runtime version mismatch');
       const moduleUrl = URL.createObjectURL(new Blob([data.runtimeMjsBytes], { type: 'text/javascript' }));
       try {
@@ -34,7 +35,8 @@ self.onmessage = async ({ data }) => {
       } finally { URL.revokeObjectURL(moduleUrl); }
       if (session.inputNames.join(',') !== 'state' || session.outputNames.join(',') !== 'policy,value') throw new Error('Incompatible model interface');
       modelVersion = data.modelVersion;
-      send({ type: 'initialized', modelVersion, threads: 1, backend: 'wasm', supportedSearchPolicies: [FAST_COMPUTER_RESPONSE_POLICY] }); return;
+      initializedModelId = data.modelId;
+      send({ type: 'initialized', modelVersion, threads: 1, backend: 'wasm', supportedSearchPolicies: [FAST_COMPUTER_RESPONSE_POLICY, DEFENSIVE_COMPUTER_RESPONSE_POLICY] }); return;
     }
     if (!session || !metadata || identityNames.some(name => metadata[name] === undefined) ||
         metadata.modelVersion !== modelVersion || metadata.generation !== generation) throw new Error('Invalid request identity');
@@ -59,7 +61,9 @@ self.onmessage = async ({ data }) => {
       if (at - lastProgressAt < 150) return;
       lastProgressAt = at; send({ type: 'progress', phase, work, ...extra });
     };
-    const fast = data.searchPolicy === FAST_COMPUTER_RESPONSE_POLICY;
+    const defensive = data.searchPolicy === DEFENSIVE_COMPUTER_RESPONSE_POLICY;
+    const fast = data.searchPolicy === FAST_COMPUTER_RESPONSE_POLICY || defensive;
+    if (defensive && (initializedModelId !== DEFENSIVE_2026_COMPUTER_MODEL.id || modelVersion !== DEFENSIVE_2026_COMPUTER_MODEL.sha256)) throw Error('Model does not admit defensive response policy');
     if (fast && !Object.values(COMPUTER_MODELS).some(model=>model.sha256===modelVersion&&computerModelSearchPolicy(model.id)===FAST_COMPUTER_RESPONSE_POLICY))throw Error('Model does not admit response policy');
     if (data.searchPolicy !== undefined && !fast) throw Error('Invalid response policy');
     // The new immutable alias has two explicit contracts. Normal play cannot
@@ -71,13 +75,15 @@ self.onmessage = async ({ data }) => {
         effectiveProfile = { ...COMPUTER_PROFILES.horus, temperature: 0, maxValueGap: 0 };
       } else {
         if (!fast) throw Error('Response policy required');
+        const packageId = initializedModelId ?? DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id;
+        if (computerModelSearchPolicy(packageId) !== data.searchPolicy) throw Error('Model response policy mismatch');
         if (!Object.hasOwn(COMPUTER_PROFILES, data.profileKey)) throw Error('Invalid effective profile');
-        effectiveProfile = computerEffectiveProfile(DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id, data.profileKey);
+        effectiveProfile = computerEffectiveProfile(packageId, data.profileKey);
       }
       if (['name','version','simulations','temperature','maxValueGap'].some(key => data.profile?.[key] !== effectiveProfile[key]) || metadata.profileVersion !== effectiveProfile.version) throw Error('Effective profile mismatch');
     }
 
-    const limits = fast ? computerSearchDeadline({remainingMilliseconds:data.responseBudget?.remainingMilliseconds, localIndex:data.responseBudget?.localIndex, rush:data.state.continuation?.type==='rush', now:performance.now()}) : null;
+    const limits = fast ? computerSearchDeadline({remainingMilliseconds:data.responseBudget?.remainingMilliseconds, localIndex:data.responseBudget?.localIndex, rush:data.state.continuation?.type==='rush', now:performance.now(), policy:data.searchPolicy, extended:defensive?(data.responseBudget?.extended??false):false}) : null;
     const abort = new AbortController();
     const timer = limits ? setTimeout(()=>abort.abort(), computerResponseAbortDelay(limits.responseDeadline,performance.now())) : null;
     let forwards=0, inferenceMilliseconds=0;
@@ -86,7 +92,7 @@ self.onmessage = async ({ data }) => {
     try { result = await (fast ? selectFastMove : selectMove)({ state: data.state, seed: metadata.seed, simulations: effectiveProfile?.simulations,
       temperature: effectiveProfile?.temperature, maxValueGap: effectiveProfile?.maxValueGap,
       maxNodes: experimentConfig.search.maxNodes,
-      ...(limits ? {deadlineMs:limits.searchDeadline, responseDeadlineMs:limits.responseDeadline, signal:abort.signal, decisionCache:false} : {}),
+      ...(limits ? {deadlineMs:limits.searchDeadline, responseDeadlineMs:limits.responseDeadline, signal:abort.signal, decisionCache:false, ...(defensive?{defensive:true,defensiveContinuation:data.defensiveContinuation}:{})} : {}),
       observeEngine: event => { if (event.type === 'expansion' || event.type === 'candidate-result') { work++; progress('checking'); } },
       onProgress: value => { work++; progress(value.phase, { completed: value.simulations, total: value.total, nodes: value.nodes }); } }, measuredEvaluate); }
     finally { if(timer!==null)clearTimeout(timer); }
