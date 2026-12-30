@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer response contract</title>
+<main><button id="responsive">Check controls</button><button id="interrupt">Interrupt</button><output role="status" id="status">Ready</output></main>
+<script type="module">
+import {ComputerRuntime} from '/apps/web/shell/computer-runtime.js';
+window.createDefenseRuntime=()=>window.defenseRuntime=new ComputerRuntime({fetchImpl:(url,options)=>fetch('/apps/web'+new URL(String(url),location.href).pathname,options)});
+document.querySelector('#responsive').onclick=()=>document.querySelector('#status').textContent='Controls responsive';
+document.querySelector('#interrupt').onclick=()=>{window.defenseRuntime?.cancel('interrupted');document.querySelector('#status').textContent='Interrupted';};
+window.fixtureReady=true;
+</script></html>

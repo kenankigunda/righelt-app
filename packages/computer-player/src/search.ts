@@ -1,8 +1,9 @@
-import { withEngineComputationGuard, MAX_ENGINE_OPERATION_EXPANSIONS, DecisionRuleCache, withDecisionRuleCache, type DecisionCacheStats, withEngineComputationObserver, type EngineComputationObserver } from "../../game-engine/src/index";
+import { physicalStateHash, withEngineComputationGuard, MAX_ENGINE_OPERATION_EXPANSIONS, DecisionRuleCache, withDecisionRuleCache, type DecisionCacheStats, withEngineComputationObserver, type EngineComputationObserver } from "../../game-engine/src/index";
 import type { Action, GameState } from "../../shared-types/src/engine";
 import { encodeState, experimentConfig as config, legalActionMap, scanLegalActions } from "./representation";
-import { terminalValue, transition } from "./transition";
-import { proveTactical, TacticalInterrupted, type TacticalStatus } from "./tactics";
+import { terminalValue, transition, evaluateTransitionWithEnding } from "./transition";
+import { proveResponseDefense, responseDefenseScope, responseDefenseStatus, responseActionPriority, RESPONSE_DEFENSE_MAX_ACTIONS, type DefenseScope, type DefenseStatus } from './response-defense';
+import { proveTactical, TacticalInterrupted, type TacticalStatus, type TacticalBounds } from "./tactics";
 import { applyRootExploration, explorationEvidence, verifyTrainingRecipe, type RootExplorationEvidence, type RootExplorationRequest } from "./exploration";
 export type { TacticalStatus } from "./tactics";
 import {conditionedRootPriors,ROOT_PRIOR_POLICY_VERSION,CONDITIONED_SEARCH_POLICY_VERSION} from "./root-priors";
@@ -20,6 +21,8 @@ export type SearchRequest = {
   onProgress?: (progress: { phase: "checking" | "looking-ahead"; simulations: number; total: number; nodes: number }) => void;
   /** Training self-play/development screen only. Browser and evaluation omit it. */
   rootExploration?: RootExplorationRequest;
+  /** Versioned defensive packages opt in; retained model policies stay unchanged. */
+  defensive?: boolean;
 };
 export type ActionReport = {
   executable: boolean | null; index: number; visits: number; prior: number; policyLogit: number; value: number | null;
@@ -33,7 +36,7 @@ export type ModelFallback = {
   valueSource: "root-model"; checkedEligibleCount: number; uncheckedCount: number; provenLosingCount: number;
 };
 export type LegalityEvidence = { complete: boolean; checked: number; unknown: number; indices: number[] };
-export type SearchResult = ({
+type BaseSearchResult = ({
   status: "ready"; nextState: GameState; legality: LegalityEvidence; action: Action; actionIndex: number; value: number;
   policy: { index: number; probability: number }[]; policyMask: boolean; fallback: ModelFallback | null;
   actions: ActionReport[]; seed: number; nodes: number; simulations: number;
@@ -45,8 +48,11 @@ export type SearchResult = ({
   stopped: "complete" | "deadline" | "node-limit";
 }) & { singletonFast?: {attempted:boolean;complete:boolean;unknown:number;checked:number;indices:number[];used:boolean;modelForwards:number;mctsSimulations:number;fabricatedVisits:boolean;reason:string|null}; valueSource?: "root-model-absolute-P1"|"exact-next-terminal-absolute-P1"; decisionCache?: DecisionCacheStats; rootExploration?: RootExplorationEvidence; rootPriorConditioning?: {version:string;indices:number[];priors:number[];puctSelections:number} };
 
+export type ResponseDefenseEvidence = {scope: DefenseScope; actions: {index: number; status: DefenseStatus; lower: number; upper: number; incomplete: boolean}[]};
+export type DefensivePlan = {scope: DefenseScope; originHash: string; steps: {beforeHash: string; action: Action}[]};
+export type SearchResult = BaseSearchResult & {responseDefense?: ResponseDefenseEvidence; defensivePlan?: DefensivePlan};
 type Edge = { index: number; action: Action; prior: number; policyLogit: number; visits: number; sum: number; child?: Node; resolved?: GameState; transitionLimited?: boolean };
-type Node = { state: GameState; edges?: Edge[]; enumerationLimited?: boolean; value?: number; visits: number; sum: number };
+type Node = { state: GameState; endingUnknown?: boolean; edges?: Edge[]; enumerationLimited?: boolean; value?: number; visits: number; sum: number };
 class SoftStop extends Error {}
 // Exhausting one authoritative operation does not spend another candidate's
 // allowance. Memoize interruption, never a legal/safety answer.
@@ -77,14 +83,16 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
     return request.observeEngine ? withEngineComputationObserver(request.observeEngine, cached) : cached();
   };
   let rootPriorConditioning: {version:string;indices:number[];priors:number[];puctSelections:number}|undefined;
+  let responseDefense: ResponseDefenseEvidence | undefined;
+  const defenseBounds = new Map<Node, TacticalBounds>();
   const cacheEvidence = () => ({ ...(ruleCache ? { decisionCache: { ...ruleCache.stats } } : {}),
-    ...(exploration ? { rootExploration: exploration } : {}),...(rootPriorConditioning?{rootPriorConditioning}:{}) });
+    ...(exploration ? { rootExploration: exploration } : {}),...(rootPriorConditioning?{rootPriorConditioning}:{}), ...(responseDefense ? {responseDefense} : {}) });
   const random = seededRandom(request.seed);
   const simulations = request.simulations ?? config.search.selfPlaySimulations;
   const maxNodes = request.maxNodes ?? config.search.maxNodes;
   const temperature = request.temperature ?? 0;
   const valueGap = request.maxValueGap ?? 0;
-  if ((request.decisionCache !== undefined && typeof request.decisionCache !== "boolean") || !Number.isSafeInteger(request.seed) || !Number.isSafeInteger(simulations) || simulations < 1 ||
+  if ((request.defensive !== undefined && typeof request.defensive !== 'boolean') || (request.decisionCache !== undefined && typeof request.decisionCache !== "boolean") || !Number.isSafeInteger(request.seed) || !Number.isSafeInteger(simulations) || simulations < 1 ||
       !Number.isSafeInteger(maxNodes) || maxNodes < 1 || maxNodes > config.search.maxNodes ||
       (request.maxEngineExpansions !== undefined && (!Number.isSafeInteger(request.maxEngineExpansions) || request.maxEngineExpansions < 1 || request.maxEngineExpansions > MAX_ENGINE_OPERATION_EXPANSIONS)) ||
       !Number.isFinite(temperature) || temperature < 0 || !Number.isFinite(valueGap) || valueGap < 0 ||
@@ -136,7 +144,10 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
     if (!edge.child) {
       if (nodes >= maxNodes) { stopped = "node-limit"; throw new SoftStop(); }
       nodes += 1;
-      try { edge.child = { state: engine(() => transition(node.state, edge.action)), visits: 0, sum: 0 }; }
+      try {
+        const next = engine(() => request.defensive ? evaluateTransitionWithEnding(node.state, edge.action) : {state: transition(node.state, edge.action), evidence: {kind: 'unchanged'}});
+        edge.child = {state: next.state, endingUnknown: node.endingUnknown || next.evidence.kind === 'unknown', visits: 0, sum: 0};
+      }
       catch (error) { if (error instanceof EngineLimit) edge.transitionLimited = true; throw error; }
     }
     check();
@@ -195,7 +206,7 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
     if (edge.resolved) return edge.resolved;
     check(true);
     if (edge.transitionLimited) throw new EngineLimit();
-    try { edge.resolved = engine(() => transition(root.state, edge.action), true); return edge.resolved; }
+    try { edge.resolved = engine(() => request.defensive ? evaluateTransitionWithEnding(root.state, edge.action).state : transition(root.state, edge.action), true); return edge.resolved; }
     catch (error) { if (error instanceof EngineLimit) edge.transitionLimited = true; throw error; }
   };
   const ready = (chosen: Edge, candidates: Edge[], reason: Extract<SearchResult, { status: "ready" }>["reason"]): SearchResult => {
@@ -203,8 +214,9 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
     try { nextState = finish(chosen); }
     catch (error) { if (error instanceof SoftStop || error instanceof EngineLimit) return recovery("no-completed-search"); throw error; }
     const total = candidates.reduce((sum, edge) => sum + edge.visits, 0);
+    const defensivePlan = defensePlanFor(chosen);
     return {
-      status: "ready", ...cacheEvidence(), nextState, legality, action: chosen.action, actionIndex: chosen.index,
+      status: "ready", ...cacheEvidence(), ...(defensivePlan ? {defensivePlan} : {}), nextState, legality, action: chosen.action, actionIndex: chosen.index,
       value: chosen.visits ? chosen.sum / chosen.visits : root.value!,
       policy: candidates.map(edge => ({ index: edge.index, probability: total ? edge.visits / total : Number(edge === chosen) })),
       policyMask: true, fallback: null,
@@ -212,6 +224,21 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
       elapsedMs: performance.now() - started, engineBudget, stopped, reason,
     };
   };
+  function defensePlanFor(chosen: Edge): DefensivePlan | undefined {
+    if (!responseDefense || responseDefense.actions.find(a => a.index === chosen.index)?.status !== 'verified-defense') return undefined;
+    const steps: DefensivePlan['steps'] = [];
+    let node = root, edge: Edge | undefined = chosen;
+    for (let count = 0; count < RESPONSE_DEFENSE_MAX_ACTIONS && edge?.child; count++) {
+      steps.push({beforeHash: physicalStateHash(node.state), action: structuredClone(edge.action)});
+      node = edge.child;
+      if (terminalValue(node.state) !== undefined || node.state.sideToMove !== root.state.sideToMove) {
+        return {scope: responseDefense.scope, originHash: physicalStateHash(root.state), steps};
+      }
+      edge = node.edges?.find(candidate => candidate.child && defenseBounds.has(candidate.child)
+        && responseDefenseStatus(defenseBounds.get(candidate.child)!, root.state.sideToMove) === 'verified-defense');
+    }
+    return undefined;
+  }
   const modelFallback = (choices: Edge[], reason: ModelFallback["reason"]): SearchResult => {
     // A chosen action needs a completed transition as well as known legality.
     const remaining = root.edges!.filter(edge => !choices.includes(edge));
@@ -233,14 +260,15 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
         }
         const selectedSafety = safety.get(chosen.index) ?? "incomplete";
         const selectedReason = reason === "legality-incomplete" ? reason : selectedSafety === "eligible" ? "search-incomplete" : "safety-incomplete";
+        const defensivePlan = defensePlanFor(chosen);
         return {
-          status: "ready", ...cacheEvidence(), nextState, legality, reason: "model-fallback", action: chosen.action, actionIndex: chosen.index,
+          status: "ready", ...cacheEvidence(), ...(defensivePlan ? {defensivePlan} : {}), nextState, legality, reason: "model-fallback", action: chosen.action, actionIndex: chosen.index,
           value: root.value!, policy: [], policyMask: false,
           fallback: { schemaVersion: selectedReason === "legality-incomplete" || selectedSafety === "losing" || selectedReason !== reason ? 2 : 1,
             reason: selectedReason, selectionBasis: "model-policy", selectedActionSafety: selectedSafety,
             valueSource: "root-model",
             checkedEligibleCount: root.edges!.filter(edge => safety.get(edge.index) === "eligible").length,
-            uncheckedCount: root.edges!.filter(edge => !safety.has(edge.index)).length,
+            uncheckedCount: root.edges!.filter(edge => !safety.has(edge.index) || request.defensive && safety.get(edge.index) === 'incomplete').length,
             provenLosingCount: root.edges!.filter(edge => safety.get(edge.index) === "losing").length },
           actions: reports(), seed: request.seed, nodes, simulations: completed,
           elapsedMs: performance.now() - started, engineBudget, stopped,
@@ -295,7 +323,7 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
         const value = terminalValue(next.state);
         if (value === rootSign) safety.set(edge.index, "win");
         else if (value === -rootSign) safety.set(edge.index, "losing");
-        else if (value !== undefined || next.state.sideToMove === root.state.sideToMove) safety.set(edge.index, "eligible");
+        else if (value !== undefined || (!request.defensive && next.state.sideToMove === root.state.sideToMove)) safety.set(edge.index, "eligible");
       } catch (error) { if (!(error instanceof EngineLimit)) throw error; }
     }
     const wins = root.edges!.filter(edge => safety.get(edge.index) === "win");
@@ -305,7 +333,39 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
       return ready(sample(wins, edge => Math.log(Math.max(edge.prior, Number.MIN_VALUE))), wins, "immediate-win");
     }
     // Incomplete reply enumeration never grants eligibility.
-    for (const edge of [...root.edges!].sort((a, b) => b.prior - a.prior || a.index - b.index)) {
+    if (request.defensive) {
+      const scope = responseDefenseScope(root.state);
+      responseDefense = {scope, actions: []};
+      const pending = root.edges!.filter(edge => !safety.has(edge.index));
+      // Leave tree capacity for model search, and give each root a bounded share
+      // independent of its model prior. Interrupted work remains unknown.
+      const proofCeiling = nodes + Math.floor((maxNodes - nodes) * 3 / 4);
+      for (let i = 0; i < pending.length; i++) {
+        const edge = pending[i];
+        const rootCeiling = nodes + Math.max(1, Math.floor((proofCeiling - nodes) / (pending.length - i)));
+        const bounds = proveResponseDefense(child(root, edge), scope, {
+          terminal: node => terminalValue(node.state), controller: node => node.state.sideToMove,
+          turnIndex: node => node.state.turnIndex, endingUnknown: node => Boolean(node.endingUnknown),
+          onBounds: (node, bounds) => defenseBounds.set(node, bounds),
+          children: function* (node) {
+            try {
+              const ordered = [...edges(node)].sort((a, b) => responseActionPriority(node.state, b.action, scope.defender) - responseActionPriority(node.state, a.action, scope.defender) || a.index - b.index);
+              for (const candidate of ordered) {
+                check();
+                if (!candidate.child && (nodes >= rootCeiling || nodes >= proofCeiling)) throw new TacticalInterrupted();
+                yield child(node, candidate);
+              }
+            } catch (error) {
+              if (error instanceof SoftStop || error instanceof EngineLimit) throw new TacticalInterrupted();
+              throw error;
+            }
+          },
+        });
+        const status = responseDefenseStatus(bounds, scope.defender);
+        responseDefense.actions.push({index: edge.index, status, ...bounds});
+        safety.set(edge.index, status === 'verified-defense' ? 'eligible' : status === 'proved-loss' ? 'losing' : 'incomplete');
+      }
+    } else for (const edge of [...root.edges!].sort((a, b) => b.prior - a.prior || a.index - b.index)) {
       if (safety.has(edge.index)) continue;
       try {
         const next = child(root, edge);
@@ -387,11 +447,12 @@ export async function selectMove(request: SearchRequest, evaluator: Evaluator): 
   // work remain distinct. Reserve at least half the remaining nodes for PUCT.
   const tacticalCeiling = nodes + Math.floor((maxNodes - nodes) / 2);
   const tacticalRules = {
-    terminal: (node: Node) => terminalValue(node.state),
+    terminal: (node: Node) => request.defensive && node.endingUnknown ? undefined : terminalValue(node.state),
     controller: (node: Node) => node.state.sideToMove,
     children: function* (node: Node): Generator<Node> {
       try {
         check();
+        if (request.defensive && node.endingUnknown) throw new TacticalInterrupted();
         if (nodes >= tacticalCeiling) throw new TacticalInterrupted();
         for (const edge of edges(node)) {
           if (!edge.child && nodes >= tacticalCeiling) throw new TacticalInterrupted();

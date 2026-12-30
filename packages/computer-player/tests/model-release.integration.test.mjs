@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {DEFENSIVE_2026_COMPUTER_MODEL} from '../../shared-types/src/computer-play.ts';
 import {CANDIDATE_C_COMPUTER_MODEL,CURRENT_COMPUTER_MODEL,COMPUTER_PROFILES,computerEffectiveProfile,DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,DECEMBER_17_2026_COMPUTER_MODEL,DECEMBER_16_2026_COMPUTER_MODEL,DECEMBER_13_2026_COMPUTER_MODEL,OCTOBER_2026_COMPUTER_MODEL,COMPUTER_MODELS,computerModelSearchPolicy,computerModelForCreation,computerModelForUpgrade,createComputerControl,changeComputerControl} from '../../shared-types/src/computer-play.ts';
 
 test('the selected package and retained models have exact assets and cached creation keeps its original default',async()=>{
@@ -35,7 +36,7 @@ test('the selected package and retained models have exact assets and cached crea
  assert.equal(computerModelForUpgrade('trained-20261212-0064'),null);
  assert.deepEqual(computerModelForCreation(CURRENT_COMPUTER_MODEL.id),CURRENT_COMPUTER_MODEL);
  assert.equal(computerModelForCreation('unpublished'),null);
- assert.deepEqual(Object.keys(COMPUTER_MODELS).sort(),['initial-1554','trained-20261029-1086','candidate-a-20261120-2323','candidate-b-20261124-1230','candidate-c-20261124-2626','trained-20261213-0064','trained-20261216-0064','trained-20261217-2626','trained-20261217-0128'].sort());
+ assert.deepEqual(Object.keys(COMPUTER_MODELS).sort(),['initial-1554','trained-20261029-1086','candidate-a-20261120-2323','candidate-b-20261124-1230','candidate-c-20261124-2626','trained-20261213-0064','trained-20261216-0064','trained-20261217-2626','trained-20261217-0128','defense-20261229-0128'].sort());
  assert.equal(computerModelForCreation('trained-20261212-0064'),null);
  await assert.rejects(readFile(new URL('../../../apps/web/computer/models/trained-20261212-0064.onnx',import.meta.url)),{code:'ENOENT'});
 });
@@ -79,4 +80,14 @@ test('only the new head alias changes Tau effort; all retained profiles and proo
   for(const p of profiles)assert.equal(computerEffectiveProfile(id,p),COMPUTER_PROFILES[p]);
  }
  assert.deepEqual(profiles.map(p=>COMPUTER_PROFILES[p].simulations),[8,32,128]);
+});
+
+test('defensive package reuses exact P weights under an explicit new policy without promotion',()=>{
+ assert.equal(DEFENSIVE_2026_COMPUTER_MODEL.id,'defense-20261229-0128');
+ for(const key of ['sha256','bytes','checkpoint','url'])assert.equal(DEFENSIVE_2026_COMPUTER_MODEL[key],DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL[key]);
+ assert.equal(computerModelSearchPolicy(DEFENSIVE_2026_COMPUTER_MODEL.id),'defense30-v1');
+ assert.equal(computerModelSearchPolicy(DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id),'fast500-v1');
+ assert.equal(computerModelForCreation(DEFENSIVE_2026_COMPUTER_MODEL.id).id,'defense-20261229-0128');
+ for(const profile of ['babs','tau','horus'])assert.equal(computerEffectiveProfile(DEFENSIVE_2026_COMPUTER_MODEL.id,profile),computerEffectiveProfile(DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id,profile));
+ assert.equal(createComputerControl('owner',{p1:null,p2:'horus'}).modelId,'trained-20261217-0128');
 });

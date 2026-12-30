@@ -7,10 +7,12 @@ export function proveTactical<Node>(node: Node, depth: number, rules: {
   terminal: (node: Node) => number | undefined;
   controller: (node: Node) => "P1" | "P2";
   children: (node: Node) => Iterable<Node>;
+  onBounds?: (node: Node, bounds: TacticalBounds) => void;
 }): TacticalBounds {
+  const done = (bounds: TacticalBounds) => { rules.onBounds?.(node, bounds); return bounds; };
   const terminal = rules.terminal(node);
-  if (terminal !== undefined) return { lower: terminal, upper: terminal, incomplete: false };
-  if (depth === 0) return { lower: -1, upper: 1, incomplete: false };
+  if (terminal !== undefined) return done({ lower: terminal, upper: terminal, incomplete: false });
+  if (depth === 0) return done({ lower: -1, upper: 1, incomplete: false });
   try {
     const maximize = rules.controller(node) === "P1";
     let lower = maximize ? -1 : 1;
@@ -23,11 +25,11 @@ export function proveTactical<Node>(node: Node, depth: number, rules: {
       lower = maximize ? Math.max(lower, result.lower) : Math.min(lower, result.lower);
       upper = maximize ? Math.max(upper, result.upper) : Math.min(upper, result.upper);
       incomplete ||= result.incomplete;
-      if ((maximize && lower === 1) || (!maximize && upper === -1)) return { lower, upper, incomplete: false };
+      if ((maximize && lower === 1) || (!maximize && upper === -1)) return done({ lower, upper, incomplete: false });
     }
-    return children ? { lower, upper, incomplete } : { lower: -1, upper: 1, incomplete: true };
+    return done(children ? { lower, upper, incomplete } : { lower: -1, upper: 1, incomplete: true });
   } catch (error) {
     if (!(error instanceof TacticalInterrupted)) throw error;
-    return { lower: -1, upper: 1, incomplete: true };
+    return done({ lower: -1, upper: 1, incomplete: true });
   }
 }

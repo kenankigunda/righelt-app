@@ -27,3 +27,11 @@ export function deterministicStateHash(value: GameState): string {
 export function equivalentGameStates(left: GameState, right: GameState): boolean {
   return deterministicStateHash(resolveToStability(structuredClone(left), { artifactMode: "full" })) === deterministicStateHash(resolveToStability(structuredClone(right), { artifactMode: "full" }));
 }
+
+/** AI prediction identity across minimal/full rendering artifacts. All rule
+ * inputs, piece flags, continuation and terminal provenance stay in the hash.
+ * Never use this in place of durable command or receipt fingerprints. */
+export function physicalStateHash(state: GameState): string {
+  const {artifacts: _derived, ...physical} = state;
+  return deterministicStateHash(physical);
+}

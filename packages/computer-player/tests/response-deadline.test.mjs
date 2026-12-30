@@ -1,8 +1,16 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {computerSearchDeadline} from '../../shared-types/src/computer-response.ts';
+import {computerSearchDeadline,DEFENSIVE_COMPUTER_RESPONSE_POLICY} from '../../shared-types/src/computer-response.ts';
 test('first request and nonRush keep full remaining duration on any worker clock origin',()=>{for(const now of [0,100,9000000]){assert.deepEqual(computerSearchDeadline({remainingMilliseconds:15000,localIndex:0,rush:true,now}),{responseDeadline:now+15000,searchDeadline:now+15000});assert.equal(computerSearchDeadline({remainingMilliseconds:7000,localIndex:9,rush:false,now}).searchDeadline,now+7000);}});
 test('laterRush caps SEARCH at500 with50ms finalization runway; global clock stays unchanged',()=>{assert.deepEqual(computerSearchDeadline({remainingMilliseconds:7000,localIndex:1,rush:true,now:10000}),{responseDeadline:17000,searchDeadline:10500});assert.deepEqual(computerSearchDeadline({remainingMilliseconds:200,localIndex:3,rush:true,now:10000}),{responseDeadline:10200,searchDeadline:10150});});
 test('exhausted, inflated and malformed duration cannot become a fresh response',()=>{for(const remainingMilliseconds of [0,-1,NaN,15001,Infinity])assert.throws(()=>computerSearchDeadline({remainingMilliseconds,localIndex:1,rush:true,now:0}),/computer_response_budget/);assert.throws(()=>computerSearchDeadline({remainingMilliseconds:100,localIndex:-1,rush:true,now:0}),/computer_response_budget/);});
+
+test('defensive continuations use remaining time and only a declared extension permits30seconds',()=>{
+ const base={policy:DEFENSIVE_COMPUTER_RESPONSE_POLICY,remainingMilliseconds:7000,localIndex:3,rush:true,now:10000};
+ assert.deepEqual(computerSearchDeadline(base),{responseDeadline:17000,searchDeadline:17000});
+ assert.deepEqual(computerSearchDeadline({...base,remainingMilliseconds:30000,extended:true}),{responseDeadline:40000,searchDeadline:40000});
+ for(const input of [{...base,remainingMilliseconds:15001},{...base,remainingMilliseconds:30001,extended:true},{...base,extended:'yes'},{...base,policy:'unknown'}])assert.throws(()=>computerSearchDeadline(input),/computer_response_budget/);
+ assert.throws(()=>computerSearchDeadline({...base,policy:'fast500-v1',remainingMilliseconds:30000,extended:true}),/computer_response_budget/);
+});
 
 
 import {scanPhysicalSingleton} from '../src/fast-select.ts';

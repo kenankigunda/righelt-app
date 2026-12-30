@@ -1,6 +1,6 @@
-import {FAST_COMPUTER_RESPONSE_POLICY, COMPUTER_RESPONSE_LIMITS} from '../generated/packages/shared-types/src/computer-response.js';
+import {FAST_COMPUTER_RESPONSE_POLICY, DEFENSIVE_COMPUTER_RESPONSE_POLICY, DEFENSIVE_RESPONSE_MAX_ACTIONS, DEFENSIVE_SEARCH_SCOPE_VERSION, COMPUTER_RESPONSE_LIMITS, computerResponseMaximum} from '../generated/packages/shared-types/src/computer-response.js';
 import { COMPUTER_LIMITS, COMPUTER_TIMING, COMPUTER_PROFILES, computerEffectiveProfile, getComputerModel, computerModelSearchPolicy } from '../generated/packages/shared-types/src/computer-play.js';
-import { deterministicStateHash } from '../generated/packages/game-engine/src/hash.js';
+import { deterministicStateHash, physicalStateHash } from '../generated/packages/game-engine/src/hash.js';
 import { fetchVerifiedAsset, sha256 } from './verified-assets.js';
 import { fetchComputerResource, computerNetworkError } from './computer-recovery.js';
 
@@ -36,8 +36,10 @@ export class ComputerRuntime {
   constructor({ workerFactory = url => new Worker(url, { type: 'module' }), timers = globalThis, fetchImpl = (...args) => globalThis.fetch(...args), now = () => performance.now() } = {}) {
     Object.assign(this, { workerFactory, timers, fetchImpl, now });
     this.generation = 0; this.requestId = 0; this.worker = null; this.pending = null; this.modelId = null; this.controller = null; this.supportedSearchPolicies = [];
+    this.defensePlan = null;
   }
   cancel(reason = 'cancelled', {preserveIdle = false} = {}) {
+    if (!(preserveIdle && reason === 'position-or-control-changed')) this.defensePlan = null;
     const keepWorker = preserveIdle && Boolean(this.worker && this.modelId && !this.pending && !this.controller);
     this.generation++;
     this.controller?.abort(reason); this.controller = null;
@@ -109,7 +111,7 @@ export class ComputerRuntime {
     const worker = this.worker = this.workerFactory(this.workerUrl);
     worker.onmessage = ({ data }) => this.receive(worker, data);
     worker.onerror = worker.onmessageerror = () => { if (this.worker === worker) this.cancel('worker-error'); };
-    const initialized=await this.request({ type: 'initialize', bytes: model.bytes, runtimeMjsBytes, runtimeWasmBytes, runtimeVersion: manifest.runtimeVersion, modelVersion: descriptor.sha256 }, onProgress);
+    const initialized=await this.request({ type: 'initialize', bytes: model.bytes, runtimeMjsBytes, runtimeWasmBytes, runtimeVersion: manifest.runtimeVersion, modelVersion: descriptor.sha256, modelId: descriptor.id }, onProgress);
     if(requiredPolicy&&(!Array.isArray(initialized.supportedSearchPolicies)||!initialized.supportedSearchPolicies.includes(requiredPolicy)))throw Error('runtime-incompatible');
     if (generation !== this.generation) throw new Error('cancelled');
     if (this.controller === controller) this.controller = null;
@@ -119,9 +121,12 @@ export class ComputerRuntime {
   }
   async compute({ gameId, gameplayRevision, state, modelId, profile, seed, controlGeneration, analysis = false, responseBudget }, onProgress) {
     const descriptor = getComputerModel(modelId);
-    const fast = !analysis && computerModelSearchPolicy(modelId) === FAST_COMPUTER_RESPONSE_POLICY;
+    const searchPolicy = analysis ? null : computerModelSearchPolicy(modelId);
+    const defensive = searchPolicy === DEFENSIVE_COMPUTER_RESPONSE_POLICY;
+    const fast = searchPolicy === FAST_COMPUTER_RESPONSE_POLICY || defensive;
+    const extended = defensive && responseBudget?.extended === true;
     const remaining = responseBudget?.remainingMilliseconds ?? COMPUTER_RESPONSE_LIMITS.responseMilliseconds;
-    if(fast && (!Number.isFinite(remaining)||remaining<=0||remaining>COMPUTER_RESPONSE_LIMITS.responseMilliseconds))throw Error('computer_response_budget');
+    if(fast && ((responseBudget?.extended!==undefined&&typeof responseBudget.extended!=='boolean')||!Number.isFinite(remaining)||remaining<=0||remaining>computerResponseMaximum(searchPolicy,extended)))throw Error('computer_response_budget');
     const deadline = fast ? this.now()+remaining : null;
     const preparation = this.prepare(modelId, onProgress);
     // prepare() synchronously advances the generation when cold. Capture only
@@ -135,7 +140,20 @@ export class ComputerRuntime {
     if (generation !== this.generation || this.modelId !== modelId || !this.worker) throw new Error('cancelled');
     if (!COMPUTER_PROFILES[profile]) throw new Error('invalid-profile');
     const settings = { ...computerEffectiveProfile(modelId, analysis ? 'horus' : profile), ...(analysis ? { temperature: 0, maxValueGap: 0 } : {}) };
-    return await this.request({ type: 'compute', state, analysis: analysis === true, profileKey: analysis ? 'horus' : profile, profile: settings, ...(fast?{searchPolicy:FAST_COMPUTER_RESPONSE_POLICY,responseBudget:{remainingMilliseconds:Math.max(0,deadline-this.now()),localIndex:responseBudget?.localIndex??0}}:{}), metadata: { gameId, gameplayRevision, fingerprint: deterministicStateHash(state), modelVersion: getComputerModel(modelId).sha256, profileVersion: settings.version, seed, controlGeneration } }, onProgress, deadline);
+    const fingerprint = deterministicStateHash(state), defenseFingerprint = defensive ? physicalStateHash(state) : null, planKey = JSON.stringify([gameId,modelId,profile,controlGeneration]);
+    const retained = defensive && this.defensePlan?.key === planKey && this.defensePlan.steps[0]?.beforeHash === defenseFingerprint ? this.defensePlan : null;
+    if (!retained) this.defensePlan = null;
+    const defensiveContinuation = retained ? {originHash:retained.originHash,...retained.steps[0]} : null;
+    const response = await this.request({ type: 'compute', state, analysis: analysis === true, profileKey: analysis ? 'horus' : profile, profile: settings, ...(defensiveContinuation?{defensiveContinuation}:{}), ...(fast?{searchPolicy,responseBudget:{remainingMilliseconds:Math.max(0,deadline-this.now()),localIndex:responseBudget?.localIndex??0,...(defensive?{extended}:{})}}:{}), metadata: { gameId, gameplayRevision, fingerprint, modelVersion: getComputerModel(modelId).sha256, profileVersion: settings.version, seed, controlGeneration } }, onProgress, deadline);
+    if (defensive && response.result?.status === 'ready') {
+      const plan = response.result.defensivePlan;
+      if (plan?.originHash === defenseFingerprint && plan.scope?.version === DEFENSIVE_SEARCH_SCOPE_VERSION && plan.scope.defender === state.sideToMove && Array.isArray(plan.steps) && plan.steps.length <= DEFENSIVE_RESPONSE_MAX_ACTIONS && plan.steps.every(step=>/^[a-f0-9]{64}$/.test(step?.beforeHash)&&step.action) && plan.steps[0]?.beforeHash === defenseFingerprint && JSON.stringify(plan.steps[0].action) === JSON.stringify(response.result.action)) {
+        this.defensePlan = plan.steps.length > 1 ? {key:planKey,originHash:plan.originHash,steps:structuredClone(plan.steps.slice(1))} : null;
+      } else if (retained && JSON.stringify(retained.steps[0].action) === JSON.stringify(response.result.action)) {
+        this.defensePlan = retained.steps.length > 1 ? {...retained,steps:retained.steps.slice(1)} : null;
+      } else this.defensePlan = null;
+    }
+    return response;
     } finally { if(timer!==null)this.timers.clearTimeout(timer); }
   }
 }

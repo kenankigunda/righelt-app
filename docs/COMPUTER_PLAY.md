@@ -2,6 +2,14 @@
 
 Babs, Tau and Horus can run in the browser while accounts are disabled. Preparation verifies the shipped model and runtime before game creation. Closing preparation creates no game. Search results are client-reported evidence, not a claim of playing strength.
 
+## December 29 defensive runtime candidate
+
+`defense-20261229-0128` registers a runtime-only candidate using the exact retained December 17 P model, checkpoint and ONNX asset. Its `defense30-v1` policy opts into native action-ending evaluation and controller-aware defense through the completion of the current turn and the opponent's next turn. Babs, Tau and Horus share this defensive floor and retain their respective effort, temperature and value-gap settings. The current default and existing saved games keep their pinned policies; registration does not activate the candidate.
+
+Defense reports distinguish a verified defense within the declared turn boundary, a forced loss within that boundary, and unknown coverage. A verified defense is scoped survival, not an eventual-win prediction. Interrupted native ending or reply enumeration stays unknown. A verified multi-action response retains its legal continuation across accepted state updates; optional search cannot replace it with an unproved handoff. Derived rendering artifacts do not invalidate that prediction, while every rule input and game/model/profile/control boundary remains fenced. Durable command and receipt fingerprints are unchanged.
+
+Ordinary responses retain 15 seconds. An unsupplied commander, or an enemy within two squares of the commander or supply point, permits one extension to 30 seconds from the original response start. This proximity cue allocates time; it is not a threat certificate. Continuations, speculative preparation and final submission admission share that allowance. Later Rush analysis may use the remaining response time. Cancellation and the original hard deadline still apply; remote confirmation may arrive later. A retained legal completion carries no fabricated policy visits or training target.
+
 Guest games use the same persisted browser identity and ownership model as existing guest friend games. Keep that browser's storage to retain control after reload. This is not authenticated account ownership: guest identity identifiers are part of the existing public game protocol. Computer control checks the owning identity, device lease and generation; changing control fences stale workers. Accepted moves require matching durable decision evidence.
 
 Computer search evidence and game history are public game data. Private notes and on-demand analyses remain account-only; guest exports contain no private notes or analyses. Enabling account enforcement keeps retained guest games read-only. Disabling accounts never grants guest access to account-owned games.

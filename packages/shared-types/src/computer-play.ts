@@ -1,5 +1,5 @@
 import { SYNC_TIMING } from './sync-protocol';
-import { FAST_COMPUTER_RESPONSE_POLICY } from './computer-response';
+import { FAST_COMPUTER_RESPONSE_POLICY, DEFENSIVE_COMPUTER_RESPONSE_POLICY, type ComputerResponsePolicy } from './computer-response';
 
 /** Browser, server and diagnostics share these public behavior contracts. */
 export const COMPUTER_TIMING = Object.freeze({ phaseLabelAfterMs: 500, detailAfterMs: 5_000, saveNoticeAfterMs: 10_000, stalledAfterMs: 30_000, renewAfterMs: SYNC_TIMING.heartbeatIntervalMs, leaseMs: SYNC_TIMING.inboundTimeoutMs });
@@ -44,6 +44,12 @@ export const DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL = Object.freeze({
   checkpoint: 'b503122e25051eb8f5f0bdea2422d20dd7f831e7fc60deb7e4bb254acb597962',
   url: '/computer/models/trained-20261217-0128.onnx', experimental: true,
 });
+// Runtime-only candidate: exactly P's retained weights, a separately pinned policy.
+// Registration does not promote it to the production default.
+export const DEFENSIVE_2026_COMPUTER_MODEL = Object.freeze({
+  ...DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,
+  id: 'defense-20261229-0128',
+});
 // Parser-compatible mirror of the selected package descriptor. The immutable
 // descriptors below own registry identity and policy, including after rollback.
 // Regenerate these literal fields from the selected descriptor when promoting.
@@ -87,22 +93,24 @@ export const COMPUTER_MODELS: Readonly<Record<string, ComputerModel>> = Object.f
   [DECEMBER_16_2026_COMPUTER_MODEL.id]: DECEMBER_16_2026_COMPUTER_MODEL,
   [DECEMBER_17_2026_COMPUTER_MODEL.id]: DECEMBER_17_2026_COMPUTER_MODEL,
   [DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id]: DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL,
+  [DEFENSIVE_2026_COMPUTER_MODEL.id]: DEFENSIVE_2026_COMPUTER_MODEL,
   [CANDIDATE_A_COMPUTER_MODEL.id]: CANDIDATE_A_COMPUTER_MODEL,
   [CANDIDATE_B_COMPUTER_MODEL.id]: CANDIDATE_B_COMPUTER_MODEL,
   [CANDIDATE_C_COMPUTER_MODEL.id]: CANDIDATE_C_COMPUTER_MODEL,
 });
 // Preserve these model-to-runtime bindings when changing or rolling back the
 // default. Retained games keep their model's calculation contract.
-const COMPUTER_MODEL_SEARCH_POLICIES: Readonly<Record<string, typeof FAST_COMPUTER_RESPONSE_POLICY>> = Object.freeze({
+const COMPUTER_MODEL_SEARCH_POLICIES: Readonly<Record<string, ComputerResponsePolicy>> = Object.freeze({
   [DECEMBER_13_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
   [DECEMBER_16_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
   [DECEMBER_17_2026_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
   [DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id]: FAST_COMPUTER_RESPONSE_POLICY,
+  [DEFENSIVE_2026_COMPUTER_MODEL.id]: DEFENSIVE_COMPUTER_RESPONSE_POLICY,
 });
 // Public profile names/versions remain stable; retained model IDs keep their behavior.
 const POLICY_HEAD_TAU_PROFILE = Object.freeze({ ...COMPUTER_PROFILES.tau, simulations: 128 });
 export const computerEffectiveProfile = (modelId: string, profile: ComputerProfile) =>
-  modelId === DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id && profile === 'tau'
+  (modelId === DECEMBER_17_2026_POLICY_HEAD_COMPUTER_MODEL.id || modelId === DEFENSIVE_2026_COMPUTER_MODEL.id) && profile === 'tau'
     ? POLICY_HEAD_TAU_PROFILE : COMPUTER_PROFILES[profile];
 export const computerModelSearchPolicy = (id: string) => Object.hasOwn(COMPUTER_MODEL_SEARCH_POLICIES, id) ? COMPUTER_MODEL_SEARCH_POLICIES[id] : null;
 export const computerModelUpgradeAvailable = (id: string) => id !== CURRENT_COMPUTER_MODEL.id && Object.hasOwn(COMPUTER_MODELS, id);

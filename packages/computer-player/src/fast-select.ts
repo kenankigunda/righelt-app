@@ -71,11 +71,18 @@ export async function selectFastMove(request:FastSearchRequest,evaluator:Evaluat
   if(request.responseDeadlineMs===undefined||stockOnly(request))return selectFastSearchMove(request,evaluator);
   requireCompletionTime(request);
   const prepared=prepareRushCompletion(request);
+  if(request.defensive&&request.defensiveContinuation&&!prepared)throw Error('defensive_witness_unavailable');
   const reserve=COMPUTER_RESPONSE_LIMITS.rushCompletionReserveMilliseconds;
   if(prepared&&(performance.now()>=request.responseDeadlineMs-reserve||(request.deadlineMs!==undefined&&performance.now()>=request.deadlineMs)))return dispatchRushCompletion(prepared,request);
   const deadlineMs=rushCompletionSearchDeadline(request,Boolean(prepared));
   const result=await selectFastSearchMove({...request,deadlineMs},evaluator);
   requireCompletionTime(request);
+  if(prepared?.originHash){
+    const truth=result.status==='ready'?terminalValue(result.nextState):undefined;
+    const sign=request.state.sideToMove==='P1'?1:-1;
+    const qualified=result.status==='ready'&&((truth!==undefined&&(truth===0||truth===sign))||result.reason==='immediate-win'||result.reason==='forced-win'||result.responseDefense?.actions.some(action=>action.index===result.actionIndex&&action.status==='verified-defense'));
+    if(!qualified)return dispatchRushCompletion(prepared,request,result);
+  }
   const finishes=result.status==='ready'&&(result.nextState.outcome.status!=='ongoing'||result.nextState.sideToMove!==request.state.sideToMove);
   if(prepared&&!finishes&&(result.status==='recovery'||performance.now()>=request.responseDeadlineMs-reserve))return dispatchRushCompletion(prepared,request,result);
   return result;
