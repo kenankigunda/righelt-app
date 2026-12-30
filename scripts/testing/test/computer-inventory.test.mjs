@@ -7,8 +7,8 @@ import {nodeInventory,verifyInventory} from '../inventory.mjs';
 const cwd=fileURLToPath(new URL('../../../',import.meta.url));
 const scripts=JSON.parse(readFileSync(new URL('../../../package.json',import.meta.url),'utf8')).scripts;
 const suites=[
- {id:'computer-unit',script:'test:computer-player:unit',names:['representation','search','search-fallback','tactics','exploration','response-deadline']},
- {id:'computer-integration',script:'test:computer-player:integration',names:['transition','end-turn.integration','partial-legality','cache-pilot','exploration.integration','model-release.integration','fast-select']},
+ {id:'computer-unit',script:'test:computer-player:unit',names:['representation','search','search-fallback','tactics','exploration','response-deadline','response-defense']},
+ {id:'computer-integration',script:'test:computer-player:integration',names:['transition','end-turn.integration','partial-legality','cache-pilot','exploration.integration','model-release.integration','fast-select','defensive-ending.integration']},
 ];
 for(const {id,script,names} of suites)test(`${id} receipt inventory includes every declared test and retains existing files`,()=>{
  const expected=names.map(name=>`packages/computer-player/tests/${name}.test.mjs`);
