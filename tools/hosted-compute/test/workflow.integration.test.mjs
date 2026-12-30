@@ -21,6 +21,33 @@ const require = createRequire(import.meta.url);
 const { Miniflare } = require(require.resolve('miniflare', { paths: [require.resolve('wrangler/package.json')] }));
 const nativeRequired=process.env.RIGHELT_REQUIRE_NATIVE_HOSTED_PROOF==='1';
 
+function advanceNativeFixtureClock(f,now=Date.now()){
+  const shift=now-f.now();
+  f.advance(shift);
+  // Move the test-only funding window with the real-time native worker clock.
+  // Its reviewed interval and every controller funding check stay unchanged.
+  f.manifest.cash.cloudflare.fundedFrom+=shift;
+  f.manifest.cash.cloudflare.reviewAt+=shift;
+}
+
+test('native fixture clock preserves funding duration while expired reserves still reject start',async()=>{
+  const now=Date.UTC(2032,0,1);
+  for(const fresh of [false,true]){
+    const f=await fixture(),duration=f.manifest.cash.cloudflare.reviewAt-f.manifest.cash.cloudflare.fundedFrom;
+    if(fresh)advanceNativeFixtureClock(f,now);else f.advance(now-f.now());
+    f.manifest.deadline=now+3600000;
+    Object.assign(f.manifest.phases[0].host,{quoteObservedAt:now,quoteExpires:now+3600000});
+    await f.stage();
+    if(fresh){
+      assert.equal(f.manifest.cash.cloudflare.fundedFrom,now);
+      assert.equal(f.manifest.cash.cloudflare.reviewAt,now+29*86400000);
+      assert.equal(f.manifest.cash.cloudflare.reviewAt-f.manifest.cash.cloudflare.fundedFrom,duration);
+      assert.equal((await f.core.start(f.manifest.id)).status,'queued');
+    }else await assert.rejects(f.core.start(f.manifest.id),/Cloudflare reviewed reserve must cover/);
+    assert.equal(f.providers.creates,0);
+  }
+});
+
 test('real Worker/DO/R2 keeps staged inputs private and collectable after cancellation without provisioning',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'righelt-staged-worker-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const bundle=await build({entryPoints:['apps/compute-controller/index.mjs'],bundle:true,write:false,format:'esm',platform:'browser'});
@@ -87,7 +114,7 @@ test('real Worker/DO/R2 and child process complete without an attached submitter
   const fetcher = (url, options) => mf.dispatchFetch(url, options);
   const admin = new Client({ url: 'https://compute.example', token: 'admin-secret', id: 'pilot', fetcher });
   const f = await fixture();
-  f.advance(Date.now()-f.now());
+  advanceNativeFixtureClock(f);
   const sourceRoot = process.cwd();
   await fs.symlink(path.join(sourceRoot,'tools'), path.join(root,'tools'));
   const {stdout} = await promisify(execFile)(path.join(sourceRoot,'tools/ai-trainer/.venv/bin/python'),
